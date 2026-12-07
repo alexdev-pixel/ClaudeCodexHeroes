@@ -255,17 +255,17 @@ test('trésor de guerre via le store : paliers récompensés une seule fois', ()
 test('Arbre via le store : l\'XP compte dans l\'Intelligence du héros', () => {
   const store = createStore(memoryStorage());
   store.addEntry('etude', { date: '2026-12-07' });
-  store.toggleObjective('arithmetique', 'o1', '2026-12-07');
+  store.toggleObjective('c', 'o1', '2026-12-07');
   assert.equal(statsXpOf(store.get()).intelligence, 20 + 15);
   assert.equal(heroOf(store.get()).stats.intelligence.xp, 35);
-  assert.throws(() => store.toggleObjective('algebre', 'o1'), /verrouillé/);
+  assert.throws(() => store.toggleObjective('algorithmique', 'o1'), /verrouillé/);
 });
 
 test('lier une session d\'étude à un savoir', () => {
   const store = createStore(memoryStorage());
   const e = store.addEntry('etude');
-  store.setEntrySkill(e.id, 'probas');
-  assert.equal(store.get().entries[0].skillId, 'probas');
+  store.setEntrySkill(e.id, 'probabilites');
+  assert.equal(store.get().entries[0].skillId, 'probabilites');
   store.setEntrySkill(e.id, null);
   assert.equal('skillId' in store.get().entries[0], false);
   assert.throws(() => store.setEntrySkill(e.id, 'cuisine'), /inconnu/);
@@ -361,4 +361,32 @@ test('Dette vaincue : +50 XP une seule fois, quand la dernière échéance est p
   assert.equal(store.vanquishDebts('2027-01-01').length, 0);
   const bonus = store.get().entries.find((e) => e.actionId === 'dette-vaincue');
   assert.equal(isEntryEditable(bonus, '2026-12-01'), false);
+});
+
+test('migration v4 → v5 : ancienne branche Maths retirée, sessions d\'étude redirigées', () => {
+  const v5 = migrate({
+    version: 4,
+    entries: [
+      { id: 'e1', date: '2026-12-01', actionId: 'etude', skillId: 'probas' },
+      { id: 'e2', date: '2026-12-01', actionId: 'etude', skillId: 'python' },
+      { id: 'e3', date: '2026-12-01', actionId: 'etude' },
+    ],
+    arbre: { progress: { arithmetique: { validated: ['o1'] }, c: { validated: ['o1', 'o2'] } } },
+  });
+  assert.equal(v5.version, SCHEMA_VERSION);
+  assert.deepEqual(v5.arbre.progress, { c: { validated: ['o1', 'o2'] } });
+  assert.equal(v5.arbre.ligneSyncedAt, null);
+  assert.deepEqual(v5.entries.map((e) => e.skillId), ['probabilites', 'python', undefined]);
+});
+
+test('importLigne : stations ajoutées, XP d\'Intelligence, date de synchro', () => {
+  const store = createStore(memoryStorage());
+  const file = (stations) => JSON.stringify({ kind: 'codex-ligne', version: 1, stations });
+  const r = store.importLigne(file([{ id: 'f1', validatedOn: '2026-10-26' }, { id: 'a1' }]), '2026-12-07');
+  assert.equal(r.added, 2);
+  assert.equal(statsXpOf(store.get()).intelligence, 30);
+  assert.equal(store.get().arbre.ligneSyncedAt, '2026-12-07');
+  assert.equal(store.importLigne(file([{ id: 'f1' }]), '2026-12-08').added, 0, 'déjà acquise');
+  assert.equal(statsXpOf(store.get()).intelligence, 30, 'rien de retiré');
+  assert.throws(() => store.importLigne('{"kind":"codex-budget"}'), /Ligne Maîtrise/);
 });

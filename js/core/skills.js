@@ -9,73 +9,86 @@ export const BRANCHES = [
 ];
 
 const o = (...labels) => labels.map((label, i) => ({ id: `o${i + 1}`, label }));
+const st = (...pairs) => pairs.map(([id, label]) => ({ id, label }));
 
 export const NODES = [
-  // ---------- Maths ----------
+  // ---------- Maths : miroir de Ligne Maîtrise (SPEC §8.4) ----------
+  // 1 nœud = 1 ligne de métro, 1 objectif = 1 station (id de station = id d'objectif).
+  // Ces objectifs ne se cochent pas à la main : ils viennent de la synchro (source: 'ligne').
   {
-    id: 'arithmetique', branch: 'maths', label: 'Arithmétique', prereqs: [],
-    objectives: o(
-      'Calculer avec fractions et puissances sans calculatrice',
-      'Décomposer un nombre en facteurs premiers',
-      'Calculer PGCD et PPCM',
-      'Manipuler pourcentages et proportions',
+    id: 'fondations', branch: 'maths', label: 'Fondations', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['f1', 'Fractions sans peur'],
+      ['f2', 'Puissances et racines'],
+      ['f3', 'Développer et factoriser'],
+      ['f4', 'Équations et inéquations'],
+      ['f5', 'Systèmes de deux équations'],
     ),
   },
   {
-    id: 'algebre', branch: 'maths', label: 'Algèbre', prereqs: ['arithmetique'],
-    objectives: o(
-      'Développer et factoriser (identités remarquables)',
-      'Résoudre une équation du 1er degré',
-      'Résoudre une équation du 2nd degré (discriminant)',
-      'Résoudre un système de 2 équations à 2 inconnues',
+    id: 'analyse', branch: 'maths', label: 'Analyse', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['a1', 'Fonctions et droites'],
+      ['a2', 'Le second degré'],
+      ['a3', 'Dérivées : l\'idée et les règles'],
+      ['a4', 'Produit, quotient, composée et variations'],
+      ['a5', 'La fonction exponentielle'],
+      ['a6', 'Le logarithme népérien'],
+      ['a7', 'Limites de fonctions'],
+      ['a8', 'Développements limités'],
+      ['a9', 'Primitives et intégrales'],
+      ['a10', 'Intégration par parties'],
+      ['a11', 'Équations différentielles d\'ordre 1'],
+      ['a12', 'Équations différentielles d\'ordre 2'],
     ),
   },
   {
-    id: 'fonctions', branch: 'maths', label: 'Fonctions', prereqs: ['algebre'],
-    objectives: o(
-      'Lire et tracer une fonction affine et une parabole',
-      'Calculer une dérivée simple',
-      'Dresser un tableau de variations',
-      'Connaître exp et ln et leurs propriétés',
+    id: 'suites', branch: 'maths', label: 'Suites', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['s1', 'Suites arithmétiques et géométriques'],
+      ['s2', 'Limites de suites'],
+      ['s3', 'Récurrence et sommes Σ'],
     ),
   },
   {
-    id: 'probas', branch: 'maths', label: 'Probabilités', prereqs: ['fonctions'],
-    objectives: o(
-      'Dénombrer avec permutations et combinaisons',
-      'Calculer une probabilité conditionnelle',
-      'Utiliser la formule des probabilités totales et Bayes',
-      'Calculer espérance et variance d\'une variable aléatoire',
-      'Reconnaître une loi binomiale et une loi normale',
+    id: 'trigo-complexes', branch: 'maths', label: 'Trigo et complexes', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['t1', 'Le cercle trigonométrique'],
+      ['t2', 'Formules trigonométriques et équations'],
+      ['t3', 'Nombres complexes : les bases'],
+      ['t4', 'Forme exponentielle et géométrie'],
+      ['t5', 'Équations dans ℂ et racines n-ièmes'],
     ),
   },
   {
-    id: 'statistiques', branch: 'maths', label: 'Statistiques', prereqs: ['probas'],
-    objectives: o(
-      'Calculer moyenne, médiane, écart-type',
-      'Lire un histogramme et une boîte à moustaches',
-      'Calculer une corrélation et une régression linéaire',
-      'Construire un intervalle de confiance',
-      'Expliquer un test d\'hypothèse et la p-value',
+    id: 'lineaire', branch: 'maths', label: 'Algèbre linéaire', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['v1', 'Vecteurs et produit scalaire'],
+      ['v2', 'Matrices'],
+      ['v3', 'Systèmes linéaires et pivot de Gauss'],
+      ['v4', 'Déterminant et matrice inverse'],
+      ['v5', 'Applications linéaires : noyau, image, rang'],
+      ['v6', 'Valeurs propres et vecteurs propres'],
     ),
   },
   {
-    id: 'algebre-lineaire', branch: 'maths', label: 'Algèbre linéaire', prereqs: ['statistiques'],
-    objectives: o(
-      'Calculer avec vecteurs (somme, produit scalaire, norme)',
-      'Multiplier deux matrices',
-      'Résoudre un système avec le pivot de Gauss',
-      'Calculer déterminant et inverse d\'une matrice 2×2 / 3×3',
-      'Expliquer valeurs et vecteurs propres',
+    id: 'probabilites', branch: 'maths', label: 'Probabilités', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['p1', 'Dénombrement'],
+      ['p2', 'Probabilités conditionnelles et indépendance'],
+      ['p3', 'La formule de Bayes'],
+      ['p4', 'Variables aléatoires, espérance, variance'],
+      ['p5', 'La loi binomiale'],
+      ['p6', 'Statistiques et loi normale'],
     ),
   },
   {
-    id: 'maths-ml', branch: 'maths', label: 'Maths du ML', prereqs: ['algebre-lineaire'],
-    objectives: o(
-      'Calculer un gradient (dérivées partielles)',
-      'Dérouler une descente de gradient à la main',
-      'Expliquer une fonction de coût (MSE, entropie croisée)',
-      'Appliquer la règle de dérivation en chaîne',
+    id: 'maths-ia', branch: 'maths', label: 'Maths de l\'IA', prereqs: [], source: 'ligne',
+    objectives: st(
+      ['i1', 'Dérivées partielles et gradient'],
+      ['i2', 'La descente de gradient'],
+      ['i3', 'Règle de la chaîne et rétropropagation'],
+      ['i4', 'Sigmoïde, softmax et entropie croisée'],
     ),
   },
 
@@ -123,7 +136,7 @@ export const NODES = [
 
   // ---------- IA ----------
   {
-    id: 'ml', branch: 'ia', label: 'Machine Learning', prereqs: ['python', 'statistiques'],
+    id: 'ml', branch: 'ia', label: 'Machine Learning', prereqs: ['python', 'probabilites'],
     objectives: o(
       'Séparer jeu d\'entraînement et jeu de test',
       'Entraîner une régression avec scikit-learn',
@@ -133,7 +146,7 @@ export const NODES = [
     ),
   },
   {
-    id: 'deep-learning', branch: 'ia', label: 'Deep Learning', prereqs: ['ml', 'maths-ml'],
+    id: 'deep-learning', branch: 'ia', label: 'Deep Learning', prereqs: ['ml', 'maths-ia'],
     objectives: o(
       'Expliquer neurone, couche et fonction d\'activation',
       'Expliquer la rétropropagation',
@@ -196,3 +209,14 @@ const BY_ID = new Map(NODES.map((n) => [n.id, n]));
 export function getNode(id) {
   return BY_ID.get(id) ?? null;
 }
+
+/** Anciens nœuds Maths (avant la synchro Ligne Maîtrise) → nouveau nœud, pour la migration v5. */
+export const RETIRED_MATHS = {
+  arithmetique: 'fondations',
+  algebre: 'fondations',
+  fonctions: 'analyse',
+  probas: 'probabilites',
+  statistiques: 'probabilites',
+  'algebre-lineaire': 'lineaire',
+  'maths-ml': 'maths-ia',
+};

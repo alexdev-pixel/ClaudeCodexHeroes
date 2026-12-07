@@ -44,6 +44,16 @@ Le budget prévisionnel et les dettes vivent dans une Claude Sheet. Pour les ame
 
 Le dossier `prive/` est ignoré par git et `npm test` échoue si une donnée personnelle se retrouve dans un fichier suivi : le dépôt étant public, rien ne doit y fuiter. Règles complètes : `SPEC.md` §7.5.
 
+## Synchroniser les maths (Ligne Maîtrise → Arbre)
+
+La branche Maths de l'Arbre reprend les 7 lignes et 41 stations de l'app Ligne Maîtrise.
+
+1. Demander à Claude Code : **« synchronise la ligne »**. Il lit ta progression et écrit `prive/ligne-AAAA-MM-JJ.json`.
+2. Envoyer ce fichier sur le téléphone.
+3. Dans l'app : **Arbre → 🚇 Ligne Maîtrise → Importer**. Chaque nouvelle station validée rapporte +15 XP d'Intelligence, chaque ligne terminée +100.
+
+La synchro n'ajoute que des stations : elle ne retire jamais d'XP. Règles complètes : `SPEC.md` §8.4.
+
 ## Sauvegarder ses données
 
 Les données vivent uniquement dans le navigateur du téléphone. **Réglages → Exporter mes données** produit un fichier `codex-du-heros-AAAA-MM-JJ.json` ; **Importer** le restaure (remplace tout, après confirmation).

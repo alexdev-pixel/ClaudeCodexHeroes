@@ -14,12 +14,13 @@ import { activeSerments, isActiveOn } from './xp.js';
 import { closeMonths, newSteps } from './tresor.js';
 import { parseBudget, planFromBudget, debtsToVanquish } from './budget.js';
 import { toggleObjective } from './arbre.js';
-import { getNode } from './skills.js';
+import { getNode, RETIRED_MATHS } from './skills.js';
+import { parseLigne, applyLigne } from './ligne.js';
 import { MAX_AMOUNT } from './money.js';
 import { today } from './dates.js';
 
 export const STORAGE_KEY = 'codex-du-heros';
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -38,7 +39,7 @@ export function emptyState() {
     serments: defaultSerments(),
     entries: [],
     tresor: defaultTresor(),
-    arbre: { progress: {} },
+    arbre: { progress: {}, ligneSyncedAt: null },
   };
 }
 
@@ -65,6 +66,17 @@ export function migrate(raw) {
 
   // v3 → v4 : plan importé du budget Claude (SPEC §7.5).
   if (from < 4) state.tresor = { ...state.tresor, plan: state.tresor.plan ?? null };
+
+  // v4 → v5 : la branche Maths devient le miroir de Ligne Maîtrise (SPEC §8.4).
+  // L'ancienne progression Maths est retirée ; les sessions d'étude suivent le nouveau nœud.
+  if (from < 5) {
+    const progress = { ...(state.arbre?.progress ?? {}) };
+    for (const old of Object.keys(RETIRED_MATHS)) delete progress[old];
+    state.arbre = { ...state.arbre, progress, ligneSyncedAt: state.arbre?.ligneSyncedAt ?? null };
+    state.entries = (state.entries ?? []).map((e) =>
+      e.skillId && RETIRED_MATHS[e.skillId] ? { ...e, skillId: RETIRED_MATHS[e.skillId] } : e,
+    );
+  }
 
   state.version = SCHEMA_VERSION;
   return state;
@@ -376,6 +388,16 @@ export function createStore(storage = globalThis.localStorage) {
       const r = toggleObjective(state.arbre.progress, nodeId, objectiveId, date);
       commit({ ...state, arbre: { ...state.arbre, progress: r.progress } });
       return { validated: r.validated, completed: r.completed };
+    },
+
+    /**
+     * Importe un fichier de progression Ligne Maîtrise (SPEC §8.4). N'ajoute que des stations.
+     * Retourne { added, completed, unknown }. Lève une Error (message affichable) si refusé.
+     */
+    importLigne(text, date = today()) {
+      const r = applyLigne(state.arbre.progress, parseLigne(text), date);
+      commit({ ...state, arbre: { ...state.arbre, progress: r.progress, ligneSyncedAt: date } });
+      return { added: r.added, completed: r.completed, unknown: r.unknown };
     },
 
     // ---------- Profil & sauvegarde ----------

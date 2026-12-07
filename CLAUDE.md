@@ -44,6 +44,7 @@ js/core/                LOGIQUE PURE — aucun accès au DOM
   skills.js             Catalogue de l'Arbre des Savoirs (branches, nœuds, objectifs)
   arbre.js              Règles de l'Arbre : maîtrise, verrouillage, XP d'Intelligence
   budget.js             Synchro budget Claude (Sheet → app) : format du fichier, dettes
+  ligne.js              Synchro Ligne Maîtrise (app de maths → branche Maths de l'Arbre)
 js/ui/dom.js            Mini helper h() pour créer des éléments + toast + openSheet (feuille en bas d'écran)
 js/views/               Un fichier par écran : renderX(root, store, { entering }) — UI uniquement
   fiche.js, chronique.js, tresor.js, arbre.js, reglages.js
@@ -66,6 +67,7 @@ scripts/serve.js        Serveur statique de dev
 
 - Le dépôt GitHub est public : **aucune donnée réelle** (montants, dettes, revenus) dans un fichier suivi par git, ni dans la SPEC, ni dans les tests (données fictives uniquement).
 - « Synchronise le budget » = lire la Claude Sheet « Suivi budget, épargne et prêts » avec le connecteur Claude Docs (lecture seule), appliquer la correspondance de `SPEC.md` §7.5, écrire `prive/budget-AAAA-MM-JJ.json`, vérifier qu'il passe `validateBudget`, puis lancer `npm test` (le test anti-fuite compare ce fichier aux fichiers suivis).
+- « Synchronise la ligne » = lire la base de l'artifact « Ligne Maîtrise » (slug `cd1fc8de-9d9a-4fba-8038-4d08f423d9f0`, document `progress/main`, lecture seule avec `db_get`), appliquer la correspondance de `SPEC.md` §8.4, écrire `prive/ligne-AAAA-MM-JJ.json`, vérifier qu'il passe `validateLigne`, puis lancer `npm test`. Si Ligne Maîtrise a de nouvelles stations, les ajouter d'abord au catalogue `skills.js` (sans changer les ids existants).
 - Ne jamais forcer l'ajout d'un fichier ignoré (`git add -f`).
 
 ## Conventions

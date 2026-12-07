@@ -343,9 +343,10 @@ function budgetCard(root, store) {
       const file = input.files?.[0];
       if (!file) return;
       const before = statsXpOf(store.get()).volonte;
+      const text = await file.text();
+      budgetError = null; // avant l'import : le store redessine l'écran dès qu'il change
       try {
-        const { steps } = store.importBudget(await file.text());
-        budgetError = null;
+        const { steps } = store.importBudget(text);
         const gained = statsXpOf(store.get()).volonte - before;
         toast(steps.length ? `📜 Budget synchronisé · 💎 +${gained} XP 🛡️` : '📜 Budget synchronisé');
       } catch (err) {

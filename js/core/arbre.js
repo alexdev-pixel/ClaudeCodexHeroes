@@ -40,6 +40,7 @@ export function toggleObjective(progress, nodeId, objectiveId, todayKey) {
   if (!node || !node.objectives.some((o) => o.id === objectiveId)) {
     throw new Error(`Objectif inconnu : ${nodeId}/${objectiveId}`);
   }
+  if (node.source === 'ligne') throw new Error(`${node.label} se met à jour depuis Ligne Maîtrise.`);
   if (!isUnlocked(node, progress)) throw new Error(`${node.label} est encore verrouillé.`);
 
   const done = validatedOf(progress, nodeId);

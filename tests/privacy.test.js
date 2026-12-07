@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
-const PRIVATE_PATTERNS = [/^prive\//, /(^|\/)budget-[^/]*\.json$/, /(^|\/)codex-du-heros-[^/]*\.json$/];
+const PRIVATE_PATTERNS = [/^prive\//, /(^|\/)budget-[^/]*\.json$/, /(^|\/)codex-du-heros-[^/]*\.json$/, /(^|\/)ligne-[^/]*\.json$/];
 
 function trackedFiles() {
   try {
@@ -24,7 +24,7 @@ function trackedFiles() {
 
 test('.gitignore protège les données personnelles', () => {
   const ignore = readFileSync(join(ROOT, '.gitignore'), 'utf8');
-  for (const p of ['prive/', 'budget-*.json', 'codex-du-heros-*.json']) {
+  for (const p of ['prive/', 'budget-*.json', 'codex-du-heros-*.json', 'ligne-*.json']) {
     assert.ok(ignore.split('\n').includes(p), `${p} manque dans .gitignore`);
   }
 });

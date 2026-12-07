@@ -169,7 +169,7 @@ Un seul objet JSON versionné dans `localStorage` (clé `codex-du-heros`) :
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "profile": { "name": "Alexandre" },
   "serments": [
     { "id": "lever-tot", "label": "Lever tôt", "icon": "🌅", "since": "2000-01-01" }
@@ -178,7 +178,7 @@ Un seul objet JSON versionné dans `localStorage` (clé `codex-du-heros`) :
     { "id": "e_…", "date": "2026-12-07", "ts": 1765100000000, "actionId": "course", "qty": 8, "note": "Bois de Vincennes" }
   ],
   "tresor": { "transactions": [], "categories": [ … 8 catégories par défaut … ], "warChest": { … }, "closedMonths": [] },
-  "arbre": { "progress": {} }
+  "arbre": { "progress": {}, "ligneSyncedAt": null }
 }
 ```
 
@@ -189,6 +189,7 @@ Une entrée peut aussi porter `ref` (bonus du Trésor, §7.3) et `skillId` (lien
   - v1 → v2 : ajout de `serments` (les 3 serments par défaut, `since = "2000-01-01"`).
   - v2 → v3 : `tresor` complété (catégories par défaut, `warChest` avec un `id`, `closedMonths: []`) ; les données Trésor existantes sont conservées.
   - v3 → v4 : `tresor.plan = null` (plan importé du budget Claude, §7.5).
+  - v4 → v5 : branche Maths remplacée par les lignes de Ligne Maîtrise, `arbre.ligneSyncedAt = null` (§8.4).
 
 ### 6.1 Export / import (Phase 1)
 
@@ -325,18 +326,21 @@ Compétences intellectuelles organisées en **branches** de **nœuds** avec pré
 
 ```json
 {
-  "id": "probas",
+  "id": "fondations",
   "branch": "maths",
-  "label": "Probabilités",
-  "prereqs": ["fonctions"],
+  "label": "Fondations",
+  "prereqs": [],
+  "source": "ligne",
   "objectives": [
-    { "id": "o1", "label": "Calculer une probabilité conditionnelle" },
-    { "id": "o2", "label": "Utiliser la formule des probabilités totales" }
+    { "id": "f1", "label": "Fractions sans peur" },
+    { "id": "f2", "label": "Puissances et racines" }
   ]
 }
 ```
 
-Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"], completedAt?: "2026-12-07" }`.
+`source: "ligne"` (facultatif) : nœud alimenté par Ligne Maîtrise (§8.4), objectifs non cochables à la main.
+
+Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"], completedAt?: "2026-12-07" }`, plus `arbre.ligneSyncedAt` (date de la dernière synchro §8.4, ou `null`).
 
 ### 8.2 Règles
 
@@ -349,12 +353,40 @@ Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"], complet
 
 ### 8.3 Branches de départ (à affiner avec l'utilisateur)
 
-- **Maths** : Arithmétique → Algèbre → Fonctions → Probabilités → Statistiques → Algèbre linéaire → Maths du ML
+- **Maths** : les 7 lignes de Ligne Maîtrise (§8.4) : Fondations, Analyse, Suites, Trigo et complexes, Algèbre linéaire, Probabilités, Maths de l'IA. Sans prérequis entre elles (comme dans l'app de métro).
 - **Code** : C (tronc commun 42) → Algorithmique → Python → Data (pandas, SQL)
-- **IA** : Machine Learning (prérequis : Python + Statistiques) → Deep Learning (+ Maths du ML) → Agents
+- **IA** : Machine Learning (prérequis : Python + Probabilités) → Deep Learning (+ Maths de l'IA) → Agents
 - **Langues** : Arabe — Alphabet → Se présenter → Phrases du quotidien → Lire un texte court
 
-Chaque nœud a 3 à 5 objectifs concrets et vérifiables.
+Chaque nœud a 3 à 5 objectifs concrets et vérifiables (les nœuds Maths : une station par objectif).
+
+### 8.4 Synchro avec Ligne Maîtrise (app de maths → branche Maths)
+
+Ligne Maîtrise (artifact Claude de l'utilisateur, plan de métro des maths) enregistre sa progression sur le compte Claude. **1 ligne = 1 nœud Maths, 1 station = 1 objectif** (l'id de station sert d'id d'objectif : `f1`, `a12`, `v3`…).
+
+- **Déclencheur** : l'utilisateur dit à Claude « synchronise la ligne ». Claude lit la base de l'artifact (document `progress/main`, lecture seule), écrit `prive/ligne-AAAA-MM-JJ.json`, vérifie qu'il passe `validateLigne`, lance `npm test`. L'utilisateur importe le fichier dans l'Arbre.
+- **Format** :
+
+```json
+{
+  "kind": "codex-ligne",
+  "version": 1,
+  "generatedAt": "2026-12-07",
+  "source": "Ligne Maîtrise",
+  "stations": [
+    { "id": "f1", "validatedOn": "2026-10-26" },
+    { "id": "f2" }
+  ]
+}
+```
+
+- **Correspondance** : `stations` = les stations dont `state.lessons[id].done` est vrai. `validatedOn` = date locale de la première réussite du contrôle (`log` : même `id`, `score ≥ 9`, mode `lesson` ou `test`) ; absente si inconnue (positionnement).
+- **Règles** :
+  - La synchro **ajoute** les stations validées (+15 XP Intelligence chacune), jamais n'en retire (principe 3) : réinitialiser Ligne Maîtrise ne fait rien perdre ici.
+  - Ligne terminée (100 %) → `completedAt` = date de sa dernière station (ou date d'import) → +100 XP.
+  - Les objectifs des nœuds `source: "ligne"` ne se cochent pas à la main.
+  - Station inconnue du catalogue (Ligne Maîtrise plus récente) : ignorée, sans erreur.
+- **Migration v4 → v5** : l'ancienne branche Maths (Arithmétique… Maths du ML) disparaît avec sa progression ; les sessions d'étude liées (`skillId`) passent au nouveau nœud correspondant.
 
 ---
 

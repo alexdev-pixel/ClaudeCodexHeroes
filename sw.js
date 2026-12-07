@@ -1,7 +1,7 @@
 // Service worker : l'app marche hors ligne (métro !).
 // ⚠️ Incrémenter CACHE_VERSION à chaque modification d'un fichier listé dans ASSETS.
 
-const CACHE_VERSION = 'codex-v5';
+const CACHE_VERSION = 'codex-v6';
 const FONT_CACHE = 'codex-fonts';
 
 const ASSETS = [
@@ -20,6 +20,7 @@ const ASSETS = [
   './js/core/skills.js',
   './js/core/arbre.js',
   './js/core/budget.js',
+  './js/core/ligne.js',
   './js/ui/dom.js',
   './js/views/fiche.js',
   './js/views/chronique.js',
