@@ -1,0 +1,26 @@
+/* Thème dark fantasy — toutes les couleurs et polices passent par ces variables. */
+:root {
+  --bg: #0e0b10;
+  --bg-deep: #070508;
+  --panel: #19131b;
+  --panel-raised: #231a26;
+  --border: #3a2c33;
+
+  --gold: #c9a24a;
+  --gold-bright: #e8c76a;
+  --gold-dim: #7a6230;
+  --purple: #6b2f7d;
+  --purple-dim: #3a1b44;
+  --crimson: #9b2335;
+
+  --text: #eadfc8;
+  --text-muted: #9a8d7a;
+
+  --font-title: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --font-body: 'EB Garamond', Garamond, Georgia, serif;
+
+  --radius: 6px;
+  --space: 16px;
+  --nav-h: 64px;
+  --tap: 44px;
+}
