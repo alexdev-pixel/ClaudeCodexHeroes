@@ -43,10 +43,12 @@ js/core/                LOGIQUE PURE — aucun accès au DOM
   tresor.js             Règles du Trésor : bilan du mois, Blessé, clôture des mois, paliers du coffre
   skills.js             Catalogue de l'Arbre des Savoirs (branches, nœuds, objectifs)
   arbre.js              Règles de l'Arbre : maîtrise, verrouillage, XP d'Intelligence
+  budget.js             Synchro budget Claude (Sheet → app) : format du fichier, dettes
 js/ui/dom.js            Mini helper h() pour créer des éléments + toast + openSheet (feuille en bas d'écran)
 js/views/               Un fichier par écran : renderX(root, store, { entering }) — UI uniquement
   fiche.js, chronique.js, tresor.js, arbre.js, reglages.js
-tests/                  Tests de js/core/ + garde-fou ASSETS de sw.js (sw.test.js)
+tests/                  Tests de js/core/ + garde-fous : ASSETS de sw.js (sw.test.js), anti-fuite (privacy.test.js)
+prive/                  IGNORÉ PAR GIT : fichiers budget générés depuis la Sheet (données personnelles)
 scripts/serve.js        Serveur statique de dev
 ```
 
@@ -59,6 +61,12 @@ scripts/serve.js        Serveur statique de dev
 5. **Dates en heure locale** via `js/core/dates.js`, jamais `toISOString()` pour une date du jour (décalage UTC).
 6. **Toute modification du schéma de stockage** = incrémenter `SCHEMA_VERSION` + ajouter une étape dans `migrate()` + un test.
 7. Toute nouvelle règle de jeu est d'abord écrite dans `SPEC.md`, puis codée, puis testée.
+
+## Données personnelles (dépôt PUBLIC)
+
+- Le dépôt GitHub est public : **aucune donnée réelle** (montants, dettes, revenus) dans un fichier suivi par git, ni dans la SPEC, ni dans les tests (données fictives uniquement).
+- « Synchronise le budget » = lire la Claude Sheet « Suivi budget, épargne et prêts » avec le connecteur Claude Docs (lecture seule), appliquer la correspondance de `SPEC.md` §7.5, écrire `prive/budget-AAAA-MM-JJ.json`, vérifier qu'il passe `validateBudget`, puis lancer `npm test` (le test anti-fuite compare ce fichier aux fichiers suivis).
+- Ne jamais forcer l'ajout d'un fichier ignoré (`git add -f`).
 
 ## Conventions
 

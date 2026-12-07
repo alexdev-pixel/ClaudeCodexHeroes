@@ -29,6 +29,22 @@ export function isWounded(spent, limit) {
   return limit != null && limit > 0 && spent > limit;
 }
 
+/**
+ * Limite effective d'une catégorie pour un mois (SPEC §7.5) : celle du plan importé
+ * de la Sheet si elle existe pour ce mois, sinon la limite réglée à la main.
+ */
+export function effectiveLimit(tresor, category, month) {
+  const planned = tresor.plan?.months?.[month]?.limits;
+  if (planned && category.id in planned) return planned[category.id] || null;
+  return category.monthlyLimit ?? null;
+}
+
+/** La limite de ce mois vient-elle du plan (donc à modifier dans la Sheet) ? */
+export function isPlannedLimit(tresor, categoryId, month) {
+  const planned = tresor.plan?.months?.[month]?.limits;
+  return Boolean(planned && categoryId in planned);
+}
+
 export function monthSummary(tresor, month) {
   const transactions = tresor.transactions
     .filter((t) => monthKey(t.date) === month)
@@ -45,7 +61,7 @@ export function monthSummary(tresor, month) {
   }
   const byCategory = tresor.categories.map((category) => {
     const spent = spentBy.get(category.id) ?? 0;
-    const limit = category.monthlyLimit ?? null;
+    const limit = effectiveLimit(tresor, category, month);
     return {
       category,
       spent,
@@ -54,7 +70,8 @@ export function monthSummary(tresor, month) {
       wounded: isWounded(spent, limit),
     };
   });
-  return { month, butin, tributs, solde: butin - tributs, byCategory, transactions };
+  const planned = tresor.plan?.months?.[month] ?? null;
+  return { month, butin, tributs, solde: butin - tributs, byCategory, transactions, planned };
 }
 
 export function anyWounded(tresor, month) {

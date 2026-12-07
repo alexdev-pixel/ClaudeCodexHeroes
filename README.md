@@ -34,6 +34,16 @@ Aucune dépendance à installer : il faut juste Node ≥ 20.11.
    **Android** : ouvrir l'URL dans Chrome → menu ⋮ → « Installer l'application ».
 3. Après une mise à jour, fermer puis rouvrir l'app (deux fois au besoin) : le service worker télécharge la nouvelle version au premier lancement et l'utilise au suivant.
 
+## Synchroniser le budget (Claude Sheet → Trésor)
+
+Le budget prévisionnel et les dettes vivent dans une Claude Sheet. Pour les amener dans le Trésor :
+
+1. Demander à Claude Code : **« synchronise le budget »**. Il lit la Sheet et écrit `prive/budget-AAAA-MM-JJ.json`.
+2. Envoyer ce fichier sur le téléphone (AirDrop, Fichiers, Drive…).
+3. Dans l'app : **Trésor → 📜 Budget Claude → Importer**.
+
+Le dossier `prive/` est ignoré par git et `npm test` échoue si une donnée personnelle se retrouve dans un fichier suivi : le dépôt étant public, rien ne doit y fuiter. Règles complètes : `SPEC.md` §7.5.
+
 ## Sauvegarder ses données
 
 Les données vivent uniquement dans le navigateur du téléphone. **Réglages → Exporter mes données** produit un fichier `codex-du-heros-AAAA-MM-JJ.json` ; **Importer** le restaure (remplace tout, après confirmation).

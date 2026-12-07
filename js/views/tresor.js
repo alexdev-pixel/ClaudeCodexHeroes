@@ -4,9 +4,10 @@ import { NOTE_MAX_LENGTH, WAR_CHEST_STEPS, getAction } from '../core/catalog.js'
 
 const PALIER_XP = getAction('coffre-palier').base;
 import { parseEuros, formatEuros, toInputValue } from '../core/money.js';
-import { monthKey, addMonths, monthLabel, monthSummary, warChestStep, isWounded } from '../core/tresor.js';
+import { monthKey, addMonths, monthLabel, monthSummary, warChestStep, isWounded, isPlannedLimit } from '../core/tresor.js';
+import { debtStatus, totalDebtRemaining } from '../core/budget.js';
 import { statsXpOf } from '../core/xp.js';
-import { today, formatShort } from '../core/dates.js';
+import { today, formatShort, formatLong } from '../core/dates.js';
 import { h, bar, toast, openSheet } from '../ui/dom.js';
 
 // Mois affiché. null = mois en cours. État d'écran seulement.
@@ -117,7 +118,17 @@ function openButinSheet(store) {
 
 // ---------- Réglages en place ----------
 
-function openLimitSheet(store, category) {
+function openLimitSheet(store, category, month) {
+  if (isPlannedLimit(store.get().tresor, category.id, month)) {
+    const s = monthSummary(store.get().tresor, month).byCategory.find((c) => c.category.id === category.id);
+    openSheet(`Limite ${category.label}`, (close) => [
+      h('h2', {}, `${category.icon} ${category.label}`),
+      h('p', { class: 'sheet-xp' }, s.limit ? `${formatEuros(s.limit)} / mois` : 'Pas de limite ce mois-ci'),
+      h('p', { class: 'muted small' }, `Limite de ${monthLabel(month).toLowerCase()} fixée par ton budget Claude. Pour la changer : modifie ta Sheet, puis demande à Claude de synchroniser le budget.`),
+      h('div', { class: 'sheet-actions' }, h('button', { class: 'btn ghost', onclick: close }, 'Fermer')),
+    ]);
+    return;
+  }
   const amount = amountInput(`Limite mensuelle ${category.label}`, toInputValue(category.monthlyLimit));
   const error = h('p', { class: 'error', role: 'alert' });
   openSheet(`Limite ${category.label}`, (close) => [
@@ -275,6 +286,84 @@ function summaryCard(root, store, s, isCurrent) {
       h('div', {}, h('span', { class: 'muted small' }, 'Tributs'), h('strong', {}, formatEuros(s.tributs, { cents: false }))),
       h('div', {}, h('span', { class: 'muted small' }, 'Solde'), h('strong', { class: s.solde < 0 ? 'loss' : 'gain' }, formatEuros(s.solde, { cents: false }))),
     ),
+    s.planned
+      ? h(
+          'p',
+          { class: 'planned muted small' },
+          `📜 Prévu par ton budget : revenus ${formatEuros(s.planned.revenus ?? 0, { cents: false })} · sorties ${formatEuros(s.planned.sorties ?? 0, { cents: false })} · reste ${formatEuros(s.planned.reste ?? 0, { cents: false })}`,
+        )
+      : null,
+  );
+}
+
+/** Dettes du plan (SPEC §7.5) : mensualité, reste à payer, échéance finale. */
+function debtsCard(store, month) {
+  const { tresor } = store.get();
+  const debts = tresor.plan?.debts ?? [];
+  if (debts.length === 0) return null;
+  const total = totalDebtRemaining(tresor, month);
+  return h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('h2', {}, '⛓️ Dettes'), h('span', { class: 'small' }, total ? `reste ${formatEuros(total, { cents: false })}` : '✦ toutes vaincues')),
+    ...debts.map((d) => {
+      const st = debtStatus(d, month);
+      const when = st.vanquished
+        ? '✦ Vaincue'
+        : st.lastThisMonth
+          ? 'Dernière échéance ce mois-ci'
+          : `Jusqu'en ${monthLabel(d.last).toLowerCase()}`;
+      return h(
+        'div',
+        { class: `stat debt ${st.vanquished ? 'vanquished' : ''}` },
+        h('span', { class: 'stat-icon', 'aria-hidden': 'true' }, st.vanquished ? '🔓' : '⛓️'),
+        h(
+          'div',
+          { class: 'stat-body' },
+          h('div', { class: 'stat-head' }, h('span', { class: 'stat-label' }, d.label), h('span', { class: 'small' }, `${formatEuros(d.monthly)}/mois`)),
+          bar(st.ratio, st.vanquished ? 'gold' : ''),
+          h('span', { class: 'muted small' }, `${st.paid}/${st.total} échéances · ${st.remaining ? `reste ${formatEuros(st.remaining)}` : 'soldée'} · ${when}`),
+        ),
+      );
+    }),
+    h('p', { class: 'muted small' }, `Chaque dette vaincue rapporte +${getAction('dette-vaincue').base} XP 🛡️.`),
+  );
+}
+
+/** Import du fichier budget généré par Claude depuis la Sheet (SPEC §7.5). */
+let budgetError = null;
+function budgetCard(root, store) {
+  const plan = store.get().tresor.plan;
+  const input = h('input', {
+    type: 'file',
+    accept: 'application/json,.json',
+    class: 'visually-hidden',
+    'aria-label': 'Fichier budget',
+    onchange: async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const before = statsXpOf(store.get()).volonte;
+      try {
+        const { steps } = store.importBudget(await file.text());
+        budgetError = null;
+        const gained = statsXpOf(store.get()).volonte - before;
+        toast(steps.length ? `📜 Budget synchronisé · 💎 +${gained} XP 🛡️` : '📜 Budget synchronisé');
+      } catch (err) {
+        budgetError = err.message;
+        renderTresor(root, store);
+      }
+    },
+  });
+  return h(
+    'section',
+    { class: 'card' },
+    h('h2', {}, '📜 Budget Claude'),
+    plan
+      ? h('p', { class: 'muted small' }, `Synchronisé le ${plan.syncedAt ? formatLong(plan.syncedAt) : '?'}${plan.source ? ` depuis « ${plan.source} »` : ''}.`)
+      : h('p', { class: 'muted small' }, 'Demande à Claude de « synchroniser le budget » : il lit ta Sheet et te donne un fichier à importer ici. Tes montants ne passent jamais par GitHub.'),
+    h('button', { class: 'btn', onclick: () => input.click() }, plan ? 'Importer un budget plus récent' : 'Importer mon budget'),
+    budgetError ? h('p', { class: 'error', role: 'alert' }, budgetError) : null,
+    input,
   );
 }
 
@@ -287,7 +376,7 @@ function categoriesCard(store, s) {
       const wounded = isWounded(spent, limit);
       return h(
         'button',
-        { class: `cat-row ${wounded ? 'wounded' : ''}`, onclick: () => openLimitSheet(store, c) },
+        { class: `cat-row ${wounded ? 'wounded' : ''}`, onclick: () => openLimitSheet(store, c, s.month) },
         h('span', { class: 'stat-icon', 'aria-hidden': 'true' }, wounded ? '🩸' : c.icon),
         h(
           'div',
@@ -357,7 +446,10 @@ function transactionsCard(store, s) {
 }
 
 export function renderTresor(root, store, { entering = false } = {}) {
-  if (entering) viewedMonth = null;
+  if (entering) {
+    viewedMonth = null;
+    budgetError = null;
+  }
   const current = monthKey(today());
   const month = viewedMonth && viewedMonth < current ? viewedMonth : current;
   const s = monthSummary(store.get().tresor, month);
@@ -372,8 +464,10 @@ export function renderTresor(root, store, { entering = false } = {}) {
   root.replaceChildren(
     summaryCard(root, store, s, month === current),
     categoriesCard(store, s),
+    debtsCard(store, month),
     warChestCard(store),
     transactionsCard(store, s),
+    budgetCard(root, store),
     h('div', { class: 'day-spacer', 'aria-hidden': 'true' }),
     actionBar,
   );

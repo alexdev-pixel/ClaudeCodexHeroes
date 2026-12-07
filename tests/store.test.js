@@ -12,6 +12,7 @@ import {
 } from '../js/core/store.js';
 import { DEFAULT_SERMENTS } from '../js/core/catalog.js';
 import { heroOf, statsXpOf, isEntryEditable } from '../js/core/xp.js';
+import { monthSummary } from '../js/core/tresor.js';
 
 function memoryStorage(initial = {}) {
   const data = { ...initial };
@@ -181,7 +182,7 @@ test('migration v2 → v3 : Trésor initialisé, le reste intact', () => {
     arbre: { progress: {} },
   };
   const v3 = migrate(v2);
-  assert.equal(v3.version, 3);
+  assert.equal(v3.version, SCHEMA_VERSION);
   assert.deepEqual(v3.serments, v2.serments, 'serments perso conservés');
   assert.deepEqual(v3.entries, v2.entries);
   assert.equal(v3.tresor.categories.length, 8);
@@ -273,4 +274,91 @@ test('lier une session d\'étude à un savoir', () => {
 test('import : transactions illisibles refusées', () => {
   const store = createStore(memoryStorage());
   assert.throws(() => store.importJson('{"entries":[],"tresor":{"transactions":"oups"}}'), /Trésor/);
+});
+
+// ---------- Synchro budget Claude (SPEC §7.5) — données FICTIVES uniquement ----------
+
+const fakeBudget = (over = {}) => ({
+  kind: 'codex-budget',
+  version: 1,
+  generatedAt: '2026-12-07',
+  source: 'Budget de test',
+  warChest: { label: 'Objectif test', target: 100000, saved: 35000 },
+  debts: [{ id: 'credit-test', label: 'Crédit test', monthly: 5000, first: '2026-10', last: '2026-11', type: 'Prêt' }],
+  months: { '2026-12': { revenus: 200000, sorties: 150000, reste: 50000, limits: { courses: 25000, sorties: 0 } } },
+  ...over,
+});
+
+test('migration v3 → v4 : plan à null, le reste intact', () => {
+  const v4 = migrate({ version: 3, entries: [], tresor: { transactions: [], categories: [], warChest: { id: 'w1', label: 'X', target: 0, saved: 0 }, closedMonths: ['2026-10'] } });
+  assert.equal(v4.version, SCHEMA_VERSION);
+  assert.equal(v4.tresor.plan, null);
+  assert.deepEqual(v4.tresor.closedMonths, ['2026-10']);
+  assert.equal(v4.tresor.warChest.id, 'w1');
+});
+
+test('importBudget : plan + trésor de guerre, sans toucher aux transactions', () => {
+  const store = createStore(memoryStorage());
+  const t = store.addTransaction({ type: 'tribut', amount: 1000, categoryId: 'courses', date: '2026-12-02' });
+  const wcId = store.get().tresor.warChest.id;
+  const { steps } = store.importBudget(JSON.stringify(fakeBudget()), '2026-12-07');
+  const st = store.get();
+  assert.deepEqual(steps, [1, 2, 3], 'paliers gagnés comme une mise à jour manuelle');
+  assert.equal(st.tresor.warChest.id, wcId, 'même objectif');
+  assert.equal(st.tresor.warChest.target, 100000);
+  assert.equal(st.tresor.plan.debts[0].id, 'credit-test');
+  assert.deepEqual(st.tresor.transactions, [t]);
+  // saved null → l'épargne saisie à la main est gardée
+  store.importBudget(JSON.stringify(fakeBudget({ warChest: { label: 'Objectif test', target: 100000, saved: null } })));
+  assert.equal(store.get().tresor.warChest.saved, 35000);
+});
+
+test('importBudget refuse un fichier invalide sans rien changer', () => {
+  const store = createStore(memoryStorage());
+  const before = store.get();
+  const bad = [
+    ['{oups', /JSON valide/],
+    [JSON.stringify({ kind: 'autre' }), /pas un budget/],
+    [JSON.stringify(fakeBudget({ version: 2 })), /Version/],
+    [JSON.stringify(fakeBudget({ months: { '2026-13': {} } })), /mois/],
+    [JSON.stringify(fakeBudget({ months: { '2026-12': { limits: { licorne: 100 } } } })), /inconnue/],
+    [JSON.stringify(fakeBudget({ months: { '2026-12': { limits: { courses: 12.5 } } } })), /limite/],
+    [JSON.stringify(fakeBudget({ debts: [{ id: 'x', label: 'X', monthly: 100, first: '2027-01', last: '2026-01' }] })), /dette n° 1/],
+    [JSON.stringify(fakeBudget({ warChest: { target: -1 } })), /trésor de guerre/],
+  ];
+  for (const [text, msg] of bad) {
+    assert.throws(() => store.importBudget(text), msg, text);
+    assert.equal(store.get(), before);
+  }
+});
+
+test('limite effective : le plan prime pour ses mois, la limite manuelle ailleurs', () => {
+  const store = createStore(memoryStorage());
+  store.setCategoryLimit('courses', 99900);
+  store.importBudget(JSON.stringify(fakeBudget()), '2026-12-07');
+  store.addTransaction({ type: 'tribut', amount: 30000, categoryId: 'courses', date: '2026-12-03' });
+  store.addTransaction({ type: 'tribut', amount: 30000, categoryId: 'courses', date: '2027-01-03' });
+  const dec = monthSummary(store.get().tresor, '2026-12').byCategory.find((c) => c.category.id === 'courses');
+  const jan = monthSummary(store.get().tresor, '2027-01').byCategory.find((c) => c.category.id === 'courses');
+  assert.deepEqual([dec.limit, dec.wounded], [25000, true], 'décembre : limite du plan');
+  assert.deepEqual([jan.limit, jan.wounded], [99900, false], 'janvier : pas de plan → limite manuelle');
+  const sorties = monthSummary(store.get().tresor, '2026-12').byCategory.find((c) => c.category.id === 'sorties');
+  assert.equal(sorties.limit, null, 'poste à 0 € → pas de limite');
+  assert.equal(monthSummary(store.get().tresor, '2026-12').planned.reste, 50000);
+});
+
+test('Dette vaincue : +50 XP une seule fois, quand la dernière échéance est passée', () => {
+  const store = createStore(memoryStorage());
+  store.importBudget(JSON.stringify(fakeBudget({ warChest: null })), '2026-11-15');
+  assert.equal(store.vanquishDebts('2026-11-20').length, 0, 'dernière échéance ce mois-ci : pas encore');
+  const won = store.vanquishDebts('2026-12-01');
+  assert.equal(won.length, 1);
+  assert.equal(won[0].note, 'Crédit test');
+  assert.equal(statsXpOf(store.get()).volonte, 50);
+  assert.equal(store.vanquishDebts('2026-12-02').length, 0, 'une seule fois');
+  // Une nouvelle synchro avec la même dette ne la redonne pas
+  store.importBudget(JSON.stringify(fakeBudget({ warChest: null })));
+  assert.equal(store.vanquishDebts('2027-01-01').length, 0);
+  const bonus = store.get().entries.find((e) => e.actionId === 'dette-vaincue');
+  assert.equal(isEntryEditable(bonus, '2026-12-01'), false);
 });

@@ -19,8 +19,16 @@ const ROUTES = {
 
 const store = createStore();
 
-/** Clôture des mois passés du Trésor (SPEC §7.3) : au démarrage et au retour dans l'app. */
+/**
+ * Bonus du Trésor au démarrage et au retour dans l'app : clôture des mois passés (SPEC §7.3)
+ * et dettes vaincues (SPEC §7.5).
+ */
 function closeMonths() {
+  const debts = store.vanquishDebts();
+  if (debts.length) {
+    const names = debts.map((b) => b.note).join(', ');
+    setTimeout(() => toast(`🔓 Dette vaincue (${names}) : +${getAction('dette-vaincue').base * debts.length} XP 🛡️`), 2400);
+  }
   const { bonuses } = store.closeMonths();
   if (bonuses.length) {
     const names = bonuses.map((b) => b.note).join(', ');

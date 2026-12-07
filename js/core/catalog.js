@@ -47,6 +47,7 @@ export const NOTE_MAX_LENGTH = 200;
 export const BONUS_ACTIONS = [
   { id: 'mois-tenu', label: 'Mois tenu', stat: 'volonte', icon: '🏆', base: 50, kind: 'bonus' },
   { id: 'coffre-palier', label: 'Palier du trésor de guerre', stat: 'volonte', icon: '💎', base: 30, kind: 'bonus', unit: '/10' },
+  { id: 'dette-vaincue', label: 'Dette vaincue', stat: 'volonte', icon: '🔓', base: 50, kind: 'bonus' },
 ];
 
 // Trésor (SPEC §7.1). monthlyLimit en centimes, null = pas de limite.

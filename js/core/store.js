@@ -12,13 +12,14 @@ import {
 } from './catalog.js';
 import { activeSerments, isActiveOn } from './xp.js';
 import { closeMonths, newSteps } from './tresor.js';
+import { parseBudget, planFromBudget, debtsToVanquish } from './budget.js';
 import { toggleObjective } from './arbre.js';
 import { getNode } from './skills.js';
 import { MAX_AMOUNT } from './money.js';
 import { today } from './dates.js';
 
 export const STORAGE_KEY = 'codex-du-heros';
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -27,7 +28,7 @@ const defaultCategories = () => DEFAULT_CATEGORIES.map((c) => ({ ...c }));
 const newWarChest = (label = WAR_CHEST_LABEL, target = 0) => ({ id: newId('w'), label, target, saved: 0 });
 
 function defaultTresor() {
-  return { transactions: [], categories: defaultCategories(), warChest: newWarChest(), closedMonths: [] };
+  return { transactions: [], categories: defaultCategories(), warChest: newWarChest(), closedMonths: [], plan: null };
 }
 
 export function emptyState() {
@@ -61,6 +62,9 @@ export function migrate(raw) {
     };
     state.arbre = { progress: {}, ...raw.arbre };
   }
+
+  // v3 → v4 : plan importé du budget Claude (SPEC §7.5).
+  if (from < 4) state.tresor = { ...state.tresor, plan: state.tresor.plan ?? null };
 
   state.version = SCHEMA_VERSION;
   return state;
@@ -332,6 +336,37 @@ export function createStore(storage = globalThis.localStorage) {
         tresor: { ...state.tresor, closedMonths: r.closedMonths },
       });
       return { closed: r.closed, bonuses };
+    },
+
+    /**
+     * Importe un fichier budget généré depuis la Sheet (SPEC §7.5). Ne touche ni aux
+     * transactions ni à l'XP. Retourne { steps } (paliers du coffre gagnés). Lève une Error si refusé.
+     */
+    importBudget(text, date = today()) {
+      const budget = parseBudget(text);
+      let wc = state.tresor.warChest;
+      if (budget.warChest) {
+        wc = { ...wc, target: budget.warChest.target };
+        if (budget.warChest.label) wc.label = String(budget.warChest.label).trim().slice(0, 40) || wc.label;
+        if (budget.warChest.saved != null) wc.saved = budget.warChest.saved;
+      }
+      const steps = newSteps(state.entries, wc);
+      const bonuses = steps.map((n) => makeEntry('coffre-palier', { date, qty: n, ref: wc.id }));
+      commit({
+        ...state,
+        entries: [...state.entries, ...bonuses],
+        tresor: { ...state.tresor, plan: planFromBudget(budget), warChest: wc },
+      });
+      return { steps };
+    },
+
+    /** Dettes vaincues depuis la dernière ouverture → entrées bonus (SPEC §7.5). */
+    vanquishDebts(todayKey = today()) {
+      const found = debtsToVanquish(state.tresor, state.entries, todayKey);
+      if (found.length === 0) return [];
+      const bonuses = found.map((b) => makeEntry(b.actionId, b));
+      commit({ ...state, entries: [...state.entries, ...bonuses] });
+      return bonuses;
     },
 
     // ---------- Arbre des Savoirs (SPEC §8) ----------

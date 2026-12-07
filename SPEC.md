@@ -169,7 +169,7 @@ Un seul objet JSON versionné dans `localStorage` (clé `codex-du-heros`) :
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "profile": { "name": "Alexandre" },
   "serments": [
     { "id": "lever-tot", "label": "Lever tôt", "icon": "🌅", "since": "2000-01-01" }
@@ -188,6 +188,7 @@ Une entrée peut aussi porter `ref` (bonus du Trésor, §7.3) et `skillId` (lien
 - Toute évolution du schéma passe par une **migration** (`version` incrémentée, fonction `migrate`).
   - v1 → v2 : ajout de `serments` (les 3 serments par défaut, `since = "2000-01-01"`).
   - v2 → v3 : `tresor` complété (catégories par défaut, `warChest` avec un `id`, `closedMonths: []`) ; les données Trésor existantes sont conservées.
+  - v3 → v4 : `tresor.plan = null` (plan importé du budget Claude, §7.5).
 
 ### 6.1 Export / import (Phase 1)
 
@@ -250,12 +251,69 @@ Les bonus du Trésor sont des **entrées du journal créées au moment où ils s
   - Quand l'utilisateur met à jour le coffre, chaque palier **plus haut que le meilleur déjà récompensé pour cet objectif** crée une entrée `coffre-palier` (`qty` = n° du palier, `ref` = id de l'objectif). Redescendre puis remonter ne rapporte rien de plus.
   - **Nouvel objectif** : nouvel `id`, épargne remise à 0, les paliers repartent de zéro.
 
+### 7.5 Synchro avec le budget Claude (Sheet → app)
+
+L'utilisateur tient son budget prévisionnel et ses dettes dans une Claude Sheet (« Suivi budget, épargne et prêts »). La Sheet est la **source de vérité** des prévisions ; l'app ne fait que la lire, par fichier.
+
+**Pourquoi par fichier :** l'app est un site statique public. Un accès direct à la Sheet demanderait un jeton dans le code JavaScript, donc lisible par tous. À la place, Claude lit la Sheet et génère un fichier que l'utilisateur importe. Les montants ne passent jamais par GitHub.
+
+**Procédure :** demander à Claude « synchronise le budget » → Claude écrit `prive/budget-AAAA-MM-JJ.json` (dossier ignoré par git) → l'utilisateur l'importe depuis le Trésor.
+
+**Format du fichier** (montants en centimes, mois `YYYY-MM`) :
+
+```json
+{
+  "kind": "codex-budget",
+  "version": 1,
+  "generatedAt": "2026-12-07",
+  "source": "Mon budget",
+  "warChest": { "label": "Objectif d'épargne", "target": 500000, "saved": null },
+  "debts": [
+    { "id": "credit-velo", "label": "Crédit vélo", "monthly": 5000, "first": "2026-01", "last": "2026-06", "type": "Prêt" }
+  ],
+  "months": {
+    "2026-12": { "revenus": 200000, "sorties": 150000, "reste": 50000, "limits": { "logement": 80000, "courses": 25000 } }
+  }
+}
+```
+
+**Correspondance postes de la Sheet → catégories** (appliquée par Claude à la génération) :
+
+| Catégorie | Postes de la Sheet (feuille Prévisionnel) |
+|---|---|
+| Logement | Loyer + EDF / eau |
+| Courses | Courses et vie courante |
+| Transport | Navigo (avancé) |
+| Sport | Salle de sport |
+| Abonnements | Apple + AppleCare + Abonnement Claude |
+| Remboursements | Prêts et 4x PayPal (calculé) |
+| Divers | Don + Achats comptant et imprévus |
+| Sorties | — (pas de limite) |
+
+Un poste à 0 € donne « pas de limite » pour ce mois.
+
+**Règles d'import :**
+
+- Fichier refusé (rien ne change, message clair) si : JSON illisible ; `kind` ≠ `codex-budget` ; `version` inconnue ; un montant qui n'est pas un entier de centimes ≥ 0 ; un mois ou une échéance qui n'est pas `YYYY-MM` ; une catégorie inconnue ; une dette sans `id`/`label`.
+- L'import remplace `tresor.plan` (prévisions + dettes). Il **ne touche jamais** aux transactions, aux entrées ni à l'XP déjà gagnée.
+- **Limite effective** d'une catégorie pour un mois : celle du plan pour ce mois si elle existe, sinon la limite réglée à la main. Pour un mois couvert par le plan, la limite se modifie dans la Sheet (l'app l'affiche en lecture seule).
+- **Trésor de guerre** : nom et objectif repris du fichier (même objectif : l'`id` ne change pas). L'épargne n'est remplacée que si `saved` n'est pas `null` ; les paliers franchis donnent leurs bonus comme une mise à jour manuelle (§7.3).
+- **Prévu vs réel** : le bilan du mois affiche le « reste du mois » prévu par la Sheet à côté du solde réel des saisies.
+
+**Dettes :**
+
+- Échéances totales = nombre de mois de `first` à `last` inclus. Le mois en cours compte comme payé (comme la Sheet) : payées = mois de `first` au mois en cours inclus, bornées à [0, total]. Reste à payer = `(total − payées) × monthly`.
+- **Dette vaincue** (+50 XP Volonté) : à l'ouverture de l'app, chaque dette du plan dont `last` est **antérieur** au mois en cours et qui n'a pas encore son entrée `dette-vaincue` (`ref` = id de la dette) en reçoit une, une seule fois, `note` = libellé de la dette. L'`id` d'une dette est stable d'une synchro à l'autre.
+
+**Sécurité :** `prive/`, `budget-*.json` et `codex-du-heros-*.json` sont ignorés par git. `npm test` échoue si l'un d'eux est suivi par git, ou si un libellé de dette ou un montant à centimes d'un fichier de `prive/` apparaît dans un fichier suivi.
+
 ### 7.4 Actions bonus (non affichées dans la grille de la Chronique)
 
 | id | Libellé | Stat | base |
 |---|---|---|---|
 | `mois-tenu` | Mois tenu | volonte | 50 |
 | `coffre-palier` | Palier du trésor de guerre | volonte | 30 |
+| `dette-vaincue` | Dette vaincue | volonte | 50 |
 
 ---
 

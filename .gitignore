@@ -1,2 +1,8 @@
 .DS_Store
 node_modules/
+
+# ---- Données personnelles : ne JAMAIS publier (SPEC §7.5) ----
+# Fichiers budget générés depuis la Sheet, sauvegardes exportées de l'app
+prive/
+budget-*.json
+codex-du-heros-*.json
