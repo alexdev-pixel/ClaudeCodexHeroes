@@ -116,6 +116,10 @@ p {
   box-shadow: 0 0 8px rgba(155, 79, 176, 0.6);
   transition: width 0.4s ease;
 }
+.bar.red .bar-fill {
+  background: linear-gradient(90deg, #6e1424, var(--crimson));
+  box-shadow: 0 0 10px rgba(155, 35, 53, 0.7);
+}
 .bar.gold .bar-fill {
   background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright));
   box-shadow: 0 0 10px rgba(232, 199, 106, 0.5);
@@ -577,21 +581,169 @@ button.log-main {
   white-space: nowrap;
 }
 
-/* ---------- Écrans en forge ---------- */
+/* ---------- Fiche : état Blessé ---------- */
 
-.forge {
+.wounded-badge {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  color: #f0b3bb;
+  text-decoration: none;
+  border: 1px solid var(--crimson);
+  border-radius: 999px;
+  background: rgba(155, 35, 53, 0.15);
+}
+
+/* ---------- Trésor ---------- */
+
+.month-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.month-title {
+  flex: 1;
+  margin: 0;
   text-align: center;
 }
-.forge-icon {
-  font-size: 3rem;
+.money-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  text-align: center;
 }
-.forge-list {
+.money-grid div {
+  display: flex;
+  flex-direction: column;
+}
+.money-grid strong {
+  font-family: var(--font-title);
+  font-size: 1.05rem;
+}
+.gain {
+  color: var(--gold-bright);
+}
+.loss {
+  color: #f0b3bb;
+}
+.cat-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 0;
+  font: inherit;
+  color: var(--text);
   text-align: left;
-  margin: 12px 0;
-  padding-left: 20px;
+  background: none;
+  border: none;
+  border-top: 1px solid rgba(58, 44, 51, 0.6);
+  cursor: pointer;
 }
-.forge-list li {
+.cat-row.wounded .stat-label {
+  color: #f0b3bb;
+}
+.amount-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+.amount-input {
+  font: 1.6rem var(--font-title);
+  text-align: right;
+}
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.category-btn {
+  min-height: 72px;
+  padding: 6px 2px;
+}
+.category-btn .action-label {
+  font-size: 0.75rem;
+}
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.skill-select {
+  margin-top: 4px;
+}
+
+/* ---------- Arbre des Savoirs ---------- */
+
+.node-chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.node-chain li {
+  position: relative;
+}
+/* Le fil qui relie les nœuds d'une branche */
+.node-chain li + li::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: -6px;
+  height: 12px;
+  border-left: 2px solid var(--gold-dim);
+}
+.node {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
   margin: 6px 0;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.node .stat-body {
+  display: flex;
+  flex-direction: column;
+}
+.node.locked {
+  opacity: 0.55;
+}
+.node.mastered {
+  border-color: var(--gold-dim);
+  background: linear-gradient(90deg, rgba(201, 162, 74, 0.12), var(--bg-deep));
+}
+.node-icon {
+  width: 20px;
+  text-align: center;
+  color: var(--gold-bright);
+}
+.locked-msg {
+  margin: 10px 0;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-deep);
+}
+.node-sheet {
+  max-height: 65dvh;
+  overflow-y: auto;
+}
+.serment:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ---------- Navigation ---------- */

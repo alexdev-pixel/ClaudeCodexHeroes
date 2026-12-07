@@ -42,6 +42,33 @@ export const SERMENT_LABEL_MAX = 40;
 
 export const NOTE_MAX_LENGTH = 200;
 
+// Actions bonus créées automatiquement (SPEC §7.4) : absentes de la grille de la Chronique,
+// en lecture seule dans le journal.
+export const BONUS_ACTIONS = [
+  { id: 'mois-tenu', label: 'Mois tenu', stat: 'volonte', icon: '🏆', base: 50, kind: 'bonus' },
+  { id: 'coffre-palier', label: 'Palier du trésor de guerre', stat: 'volonte', icon: '💎', base: 30, kind: 'bonus', unit: '/10' },
+];
+
+// Trésor (SPEC §7.1). monthlyLimit en centimes, null = pas de limite.
+export const DEFAULT_CATEGORIES = [
+  { id: 'logement', label: 'Logement', icon: '🏰', monthlyLimit: null },
+  { id: 'courses', label: 'Courses', icon: '🍖', monthlyLimit: null },
+  { id: 'transport', label: 'Transport', icon: '🐎', monthlyLimit: null },
+  { id: 'sorties', label: 'Sorties', icon: '🍺', monthlyLimit: null },
+  { id: 'sport', label: 'Sport', icon: '⚔️', monthlyLimit: null },
+  { id: 'abonnements', label: 'Abonnements', icon: '📜', monthlyLimit: null },
+  { id: 'remboursements', label: 'Remboursements', icon: '🤝', monthlyLimit: null },
+  { id: 'divers', label: 'Divers', icon: '🎲', monthlyLimit: null },
+];
+export const WAR_CHEST_LABEL = 'Trésor de guerre';
+export const WAR_CHEST_STEPS = 10; // paliers de 10 %
+
+// Arbre des Savoirs (SPEC §8.2)
+export const MASTERY_THRESHOLD = 100;
+export const OBJECTIVE_XP = 15;
+export const NODE_BONUS_XP = 100;
+export const SKILL_STAT = 'intelligence';
+
 export const STREAK_MAX_DAYS = 30;
 export const STREAK_MAX_BONUS = 0.5; // ×1 → ×1,5
 
@@ -58,7 +85,7 @@ export const STARTING_CLASS = 'Novice';
 export const BALANCED_MIN_LEVEL = 3;
 export const BALANCED_MAX_SPREAD = 2;
 
-const ACTION_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
+const ACTION_BY_ID = new Map([...ACTIONS, ...BONUS_ACTIONS].map((a) => [a.id, a]));
 
 /**
  * Retrouve une action du catalogue ou un serment de l'utilisateur.

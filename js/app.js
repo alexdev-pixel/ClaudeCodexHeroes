@@ -3,7 +3,10 @@
 import { createStore } from './core/store.js';
 import { renderFiche } from './views/fiche.js';
 import { renderChronique } from './views/chronique.js';
-import { renderTresor, renderArbre } from './views/placeholder.js';
+import { renderTresor } from './views/tresor.js';
+import { renderArbre } from './views/arbre.js';
+import { toast } from './ui/dom.js';
+import { getAction } from './core/catalog.js';
 import { renderReglages } from './views/reglages.js';
 
 const ROUTES = {
@@ -15,6 +18,16 @@ const ROUTES = {
 };
 
 const store = createStore();
+
+/** Clôture des mois passés du Trésor (SPEC §7.3) : au démarrage et au retour dans l'app. */
+function closeMonths() {
+  const { bonuses } = store.closeMonths();
+  if (bonuses.length) {
+    const names = bonuses.map((b) => b.note).join(', ');
+    setTimeout(() => toast(`🏆 Mois tenu (${names}) : +${getAction('mois-tenu').base * bonuses.length} XP 🛡️`), 400);
+  }
+}
+closeMonths();
 const root = document.getElementById('view');
 
 function currentRoute() {
@@ -43,7 +56,10 @@ store.subscribe(() => render());
 
 // Au retour sur l'app après minuit, « aujourd'hui » doit changer.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') render({ entering: true });
+  if (document.visibilityState === 'visible') {
+    closeMonths();
+    render({ entering: true });
+  }
 });
 
 render();

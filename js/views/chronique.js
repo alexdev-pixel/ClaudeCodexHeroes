@@ -1,7 +1,8 @@
 // La Chronique — SPEC.md §4. Le cœur de l'app : saisir une action en moins de 30 secondes.
 
 import { STATS, ACTIONS, NOTE_MAX_LENGTH, getAction } from '../core/catalog.js';
-import { computeStatsXp, entryXp, fullDays, baseXp, isEntryEditable } from '../core/xp.js';
+import { statsXpOf, entryXp, fullDays, baseXp, isEntryEditable } from '../core/xp.js';
+import { NODES, BRANCHES, getNode } from '../core/skills.js';
 import { today, addDays, toDateKey, relativeDay, formatShort } from '../core/dates.js';
 import { h, toast, openSheet } from '../ui/dom.js';
 
@@ -13,7 +14,7 @@ let viewedDay = null;
 
 function logAction(store, action, day, qty) {
   const stat = STAT_BY_KEY[action.stat];
-  const xpOf = () => computeStatsXp(store.get().entries, store.get().serments)[action.stat];
+  const xpOf = () => statsXpOf(store.get())[action.stat];
   const before = xpOf();
   store.addEntry(action.id, { date: day, ...(qty != null ? { qty } : {}) });
   const when = day === today() ? '' : ` · ${relativeDay(day, today(), formatShort)}`;
@@ -76,7 +77,27 @@ function openQtySheet(store, action, day) {
 }
 
 function entryText(e, a) {
-  return `${a?.icon ?? '❔'} ${a?.label ?? e.actionId}${e.qty ? ` · ${e.qty} ${a?.unit ?? ''}` : ''}`;
+  const unit = a?.unit ?? '';
+  const qty = e.qty ? ` · ${e.qty}${unit.startsWith('/') ? '' : ' '}${unit}` : '';
+  return `${a?.icon ?? '❔'} ${a?.label ?? e.actionId}${qty}`;
+}
+
+/** Liste déroulante « Savoir travaillé » pour une session d'étude (SPEC §8.2). */
+function skillSelect(e) {
+  const select = h(
+    'select',
+    { class: 'text-input skill-select', 'aria-label': 'Savoir travaillé' },
+    h('option', { value: '' }, '— Aucun savoir lié —'),
+    ...BRANCHES.map((b) =>
+      h(
+        'optgroup',
+        { label: `${b.icon} ${b.label}` },
+        ...NODES.filter((n) => n.branch === b.id).map((n) => h('option', { value: n.id }, n.label)),
+      ),
+    ),
+  );
+  select.value = e.skillId ?? '';
+  return select;
 }
 
 /** Feuille d'une entrée : note (SPEC §4.3) + effacer. */
@@ -92,10 +113,12 @@ function openEntrySheet(store, e) {
     'aria-label': 'Note',
   });
   note.value = e.note ?? '';
+  const skill = e.actionId === 'etude' ? skillSelect(e) : null;
 
   openSheet(a?.label ?? 'Entrée', (close) => [
     h('h2', {}, entryText(e, a)),
     h('p', { class: 'sheet-xp' }, `+${xp} XP`),
+    skill ? h('label', { class: 'muted small field-label' }, 'Savoir travaillé (Arbre des Savoirs)', skill) : null,
     note,
     h(
       'div',
@@ -119,6 +142,7 @@ function openEntrySheet(store, e) {
           onclick: () => {
             close();
             store.setEntryNote(e.id, note.value);
+            if (skill && skill.value !== (e.skillId ?? '')) store.setEntrySkill(e.id, skill.value || null);
           },
         },
         'Inscrire',
@@ -142,6 +166,7 @@ function logItem(store, e, ctx) {
       'span',
       { class: 'log-label' },
       entryText(e, a),
+      e.skillId ? h('span', { class: 'log-note' }, `🌳 ${getNode(e.skillId)?.label ?? e.skillId}`) : null,
       e.note ? h('span', { class: 'log-note' }, e.note) : null,
     ),
     h('span', { class: 'log-xp' }, `+${entryXp(e, ctx.full, ctx.serments)}`),

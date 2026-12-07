@@ -20,8 +20,10 @@ Aucune dépendance à installer : il faut juste Node ≥ 20.11.
 ## Où on en est
 
 - ✅ **Phase 0** : squelette, thème, Fiche + Chronique fonctionnelles, moteur d'XP testé, hors ligne.
-- 🔨 **Phase 1** : historique par jour, notes, serments personnalisés, export/import ✅ — reste : déploiement GitHub Pages + 7 jours d'usage réel.
-- ⏳ Phase 2 : Trésor · Phase 3 : Arbre des Savoirs.
+- ✅ **Phase 1** : historique par jour, notes, serments personnalisés, export/import, déploiement GitHub Pages.
+- ✅ **Phase 2** : le Trésor (tributs, butin, limites, état Blessé, mois tenu, trésor de guerre).
+- ✅ **Phase 3** : l'Arbre des Savoirs (Maths, Code, IA, Langues ; objectifs, verrouillage, XP d'Intelligence).
+- 🔨 En cours : usage réel au quotidien et retours de l'utilisateur.
 
 ## Installer sur le téléphone
 

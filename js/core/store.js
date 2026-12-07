@@ -7,16 +7,28 @@ import {
   SERMENTS_MAX_ACTIVE,
   SERMENT_LABEL_MAX,
   NOTE_MAX_LENGTH,
+  DEFAULT_CATEGORIES,
+  WAR_CHEST_LABEL,
 } from './catalog.js';
 import { activeSerments, isActiveOn } from './xp.js';
+import { closeMonths, newSteps } from './tresor.js';
+import { toggleObjective } from './arbre.js';
+import { getNode } from './skills.js';
+import { MAX_AMOUNT } from './money.js';
 import { today } from './dates.js';
 
 export const STORAGE_KEY = 'codex-du-heros';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const defaultSerments = () => DEFAULT_SERMENTS.map((s) => ({ ...s }));
+const defaultCategories = () => DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+const newWarChest = (label = WAR_CHEST_LABEL, target = 0) => ({ id: newId('w'), label, target, saved: 0 });
+
+function defaultTresor() {
+  return { transactions: [], categories: defaultCategories(), warChest: newWarChest(), closedMonths: [] };
+}
 
 export function emptyState() {
   return {
@@ -24,7 +36,7 @@ export function emptyState() {
     profile: { name: 'Alexandre' },
     serments: defaultSerments(),
     entries: [],
-    tresor: { transactions: [], categories: [], warChest: null },
+    tresor: defaultTresor(),
     arbre: { progress: {} },
   };
 }
@@ -37,6 +49,18 @@ export function migrate(raw) {
 
   // v1 → v2 : les serments deviennent personnalisables (SPEC §4.2).
   if (from < 2) state.serments = defaultSerments();
+
+  // v2 → v3 : le Trésor prend vie (SPEC §7.1). On garde ce qui existait déjà.
+  if (from < 3) {
+    const old = raw.tresor ?? {};
+    state.tresor = {
+      transactions: Array.isArray(old.transactions) ? old.transactions : [],
+      categories: old.categories?.length ? old.categories : defaultCategories(),
+      warChest: old.warChest ? { id: newId('w'), label: WAR_CHEST_LABEL, target: 0, saved: 0, ...old.warChest } : newWarChest(),
+      closedMonths: Array.isArray(old.closedMonths) ? old.closedMonths : [],
+    };
+    state.arbre = { progress: {}, ...raw.arbre };
+  }
 
   state.version = SCHEMA_VERSION;
   return state;
@@ -53,6 +77,9 @@ export function validateImport(data) {
     (e) => !e || typeof e.id !== 'string' || typeof e.actionId !== 'string' || !DATE_RE.test(e.date ?? ''),
   );
   if (bad !== -1) return `Sauvegarde abîmée : l'entrée n° ${bad + 1} est illisible.`;
+  if (data.tresor != null && 'transactions' in data.tresor && !Array.isArray(data.tresor.transactions)) {
+    return 'Sauvegarde abîmée : les transactions du Trésor sont illisibles.';
+  }
   if ('serments' in data) {
     const ok =
       Array.isArray(data.serments) &&
@@ -94,6 +121,15 @@ function cleanLabel(label) {
   return text;
 }
 
+function makeEntry(actionId, { qty, note, date = today(), ref } = {}) {
+  const entry = { id: newId('e'), date, ts: Date.now(), actionId };
+  if (qty != null) entry.qty = qty;
+  if (ref != null) entry.ref = ref;
+  const n = normalizeNote(note);
+  if (n) entry.note = n;
+  return entry;
+}
+
 function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -130,6 +166,10 @@ export function createStore(storage = globalThis.localStorage) {
     return s;
   }
 
+  function setTresor(patch) {
+    commit({ ...state, tresor: { ...state.tresor, ...patch } });
+  }
+
   function updateSerment(id, patch) {
     commit({ ...state, serments: state.serments.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   }
@@ -145,10 +185,7 @@ export function createStore(storage = globalThis.localStorage) {
 
     /** Ajoute une entrée à la Chronique. Retourne l'entrée créée. */
     addEntry(actionId, { qty, note, date = today() } = {}) {
-      const entry = { id: newId('e'), date, ts: Date.now(), actionId };
-      if (qty != null) entry.qty = qty;
-      const n = normalizeNote(note);
-      if (n) entry.note = n;
+      const entry = makeEntry(actionId, { qty, note, date });
       commit({ ...state, entries: [...state.entries, entry] });
       return entry;
     },
@@ -207,6 +244,103 @@ export function createStore(storage = globalThis.localStorage) {
         throw new Error('Il faut garder au moins un serment.');
       }
       updateSerment(id, { until: date });
+    },
+
+    /** Lie (ou délie avec null) une entrée à un nœud de l'Arbre (SPEC §8.2). */
+    setEntrySkill(id, skillId) {
+      if (skillId != null && !getNode(skillId)) throw new Error(`Savoir inconnu : ${skillId}`);
+      commit({
+        ...state,
+        entries: state.entries.map((e) => {
+          if (e.id !== id) return e;
+          const { skillId: _old, ...rest } = e;
+          return skillId ? { ...rest, skillId } : rest;
+        }),
+      });
+    },
+
+    // ---------- Trésor (SPEC §7) ----------
+
+    /** Ajoute un tribut ou un butin. `amount` en centimes. Retourne la transaction. */
+    addTransaction({ type, amount, categoryId, note, date = today() }) {
+      if (type !== 'tribut' && type !== 'butin') throw new Error(`Type inconnu : ${type}`);
+      if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_AMOUNT) throw new Error('Montant invalide.');
+      const t = { id: newId('t'), date, ts: Date.now(), type, amount };
+      if (type === 'tribut') {
+        if (!state.tresor.categories.some((c) => c.id === categoryId)) throw new Error('Choisis une catégorie.');
+        t.categoryId = categoryId;
+      }
+      const n = normalizeNote(note);
+      if (n) t.note = n;
+      setTresor({ transactions: [...state.tresor.transactions, t] });
+      return t;
+    },
+
+    removeTransaction(id) {
+      setTresor({ transactions: state.tresor.transactions.filter((t) => t.id !== id) });
+    },
+
+    setTransactionNote(id, note) {
+      const n = normalizeNote(note);
+      setTresor({
+        transactions: state.tresor.transactions.map((t) => {
+          if (t.id !== id) return t;
+          const { note: _old, ...rest } = t;
+          return n ? { ...rest, note: n } : rest;
+        }),
+      });
+    },
+
+    /** Limite mensuelle en centimes ; null (ou 0) = pas de limite. */
+    setCategoryLimit(id, cents) {
+      const limit = cents ? cents : null;
+      if (limit != null && (!Number.isInteger(limit) || limit < 0 || limit > MAX_AMOUNT)) throw new Error('Limite invalide.');
+      setTresor({ categories: state.tresor.categories.map((c) => (c.id === id ? { ...c, monthlyLimit: limit } : c)) });
+    },
+
+    /**
+     * Met à jour le trésor de guerre (même objectif). Les paliers nouvellement franchis créent des
+     * entrées bonus (SPEC §7.3). Retourne la liste des paliers gagnés.
+     */
+    updateWarChest({ label, target, saved }, date = today()) {
+      const wc = { ...state.tresor.warChest };
+      if (label != null) wc.label = String(label).trim().slice(0, 40) || WAR_CHEST_LABEL;
+      if (target != null) wc.target = target;
+      if (saved != null) wc.saved = saved;
+      for (const k of ['target', 'saved']) {
+        if (!Number.isInteger(wc[k]) || wc[k] < 0 || wc[k] > MAX_AMOUNT) throw new Error('Montant invalide.');
+      }
+      const steps = newSteps(state.entries, wc);
+      const bonuses = steps.map((n) => makeEntry('coffre-palier', { date, qty: n, ref: wc.id }));
+      commit({ ...state, entries: [...state.entries, ...bonuses], tresor: { ...state.tresor, warChest: wc } });
+      return steps;
+    },
+
+    /** Nouvel objectif d'épargne : nouvel id, épargne à 0, les paliers repartent de zéro. */
+    newWarChest({ label, target }) {
+      setTresor({ warChest: newWarChest(String(label ?? '').trim().slice(0, 40) || WAR_CHEST_LABEL, target || 0) });
+    },
+
+    /** Clôture les mois passés (SPEC §7.3). Retourne { closed, bonuses }. Ne sauve que si besoin. */
+    closeMonths(todayKey = today()) {
+      const r = closeMonths(state.tresor, todayKey);
+      if (r.closed.length === 0) return { closed: [], bonuses: [] };
+      const bonuses = r.bonuses.map((b) => makeEntry(b.actionId, b));
+      commit({
+        ...state,
+        entries: [...state.entries, ...bonuses],
+        tresor: { ...state.tresor, closedMonths: r.closedMonths },
+      });
+      return { closed: r.closed, bonuses };
+    },
+
+    // ---------- Arbre des Savoirs (SPEC §8) ----------
+
+    /** Valide / dévalide un objectif. Retourne { validated, completed }. */
+    toggleObjective(nodeId, objectiveId, date = today()) {
+      const r = toggleObjective(state.arbre.progress, nodeId, objectiveId, date);
+      commit({ ...state, arbre: { ...state.arbre, progress: r.progress } });
+      return { validated: r.validated, completed: r.completed };
     },
 
     // ---------- Profil & sauvegarde ----------

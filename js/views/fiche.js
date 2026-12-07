@@ -1,14 +1,16 @@
 // La Fiche — SPEC.md §5.
 
 import { STATS } from '../core/catalog.js';
-import { computeHero, currentStreak, computeStatsXp, activeSerments } from '../core/xp.js';
+import { heroOf, statsXpOf, currentStreak, activeSerments } from '../core/xp.js';
+import { anyWounded, monthKey } from '../core/tresor.js';
 import { today, formatLong } from '../core/dates.js';
 import { h, bar, toast } from '../ui/dom.js';
 
 export function renderFiche(root, store) {
   const state = store.get();
   const todayKey = today();
-  const { stats, hero, className } = computeHero(state.entries, state.serments);
+  const { stats, hero, className } = heroOf(state);
+  const wounded = anyWounded(state.tresor, monthKey(todayKey));
   const doneToday = new Set(
     state.entries.filter((e) => e.date === todayKey).map((e) => e.actionId),
   );
@@ -23,6 +25,8 @@ export function renderFiche(root, store) {
       { class: 'hero-info' },
       h('h1', { class: 'hero-name' }, state.profile.name),
       h('p', { class: 'hero-class' }, `${className} · Niveau ${hero.level}`),
+      // Malus purement visuel (SPEC §7.3) : aucune XP retirée.
+      wounded ? h('a', { class: 'wounded-badge', href: '#tresor' }, '🩸 Blessé · une limite du Trésor est dépassée') : null,
       bar(hero.ratio, 'gold'),
       h('p', { class: 'muted small' }, `${hero.current} / ${hero.needed} XP vers le niveau ${hero.level + 1}`),
     ),
@@ -72,10 +76,10 @@ export function renderFiche(root, store) {
           class: `serment ${done ? 'done' : ''}`,
           'aria-pressed': String(done),
           onclick: () => {
-            const before = computeStatsXp(store.get().entries, store.get().serments).volonte;
+            const before = statsXpOf(store.get()).volonte;
             const nowDone = store.toggleSerment(s.id);
             if (nowDone) {
-              const gained = computeStatsXp(store.get().entries, store.get().serments).volonte - before;
+              const gained = statsXpOf(store.get()).volonte - before;
               toast(`+${gained} XP 🛡️ Volonté`);
             }
           },

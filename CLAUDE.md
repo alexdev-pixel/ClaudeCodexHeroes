@@ -39,10 +39,13 @@ js/core/                LOGIQUE PURE — aucun accès au DOM
   xp.js                 Calculs : niveaux, XP par entrée, séries, classe, stats dérivées
   dates.js              Dates locales YYYY-MM-DD
   store.js              Lecture/écriture localStorage, migrations, événements de changement
+  money.js              Montants en centimes : lecture « 12,50 » ↔ affichage « 12,50 € »
+  tresor.js             Règles du Trésor : bilan du mois, Blessé, clôture des mois, paliers du coffre
+  skills.js             Catalogue de l'Arbre des Savoirs (branches, nœuds, objectifs)
+  arbre.js              Règles de l'Arbre : maîtrise, verrouillage, XP d'Intelligence
 js/ui/dom.js            Mini helper h() pour créer des éléments + toast + openSheet (feuille en bas d'écran)
 js/views/               Un fichier par écran : renderX(root, store, { entering }) — UI uniquement
-  fiche.js, chronique.js, reglages.js
-  placeholder.js        Écrans Trésor et Savoirs « en cours de forge » (à remplacer en Phases 2 et 3)
+  fiche.js, chronique.js, tresor.js, arbre.js, reglages.js
 tests/                  Tests de js/core/ + garde-fou ASSETS de sw.js (sw.test.js)
 scripts/serve.js        Serveur statique de dev
 ```

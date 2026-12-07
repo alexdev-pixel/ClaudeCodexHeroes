@@ -13,6 +13,7 @@ import {
   getAction,
 } from './catalog.js';
 import { addDays } from './dates.js';
+import { arbreXp } from './arbre.js';
 
 // ---------- Courbes de niveau ----------
 
@@ -118,6 +119,8 @@ export function currentStreak(entries, todayKey, serments = DEFAULT_SERMENTS) {
  * modifient que le jour même ; les actions, n'importe quel jour.
  */
 export function isEntryEditable(entry, todayKey, serments = DEFAULT_SERMENTS) {
+  // Bonus automatiques (mois tenu, paliers du coffre) : jamais modifiables (SPEC §7.3).
+  if (getAction(entry.actionId, serments)?.kind === 'bonus') return false;
   const isSerment = serments.some((s) => s.id === entry.actionId);
   return !isSerment || entry.date === todayKey;
 }
@@ -158,8 +161,9 @@ export function heroClass(levels) {
 }
 
 /** Vue d'ensemble du héros, prête à afficher. */
-export function computeHero(entries, serments = DEFAULT_SERMENTS) {
+export function computeHero(entries, serments = DEFAULT_SERMENTS, extraXp = {}) {
   const statsXp = computeStatsXp(entries, serments);
+  for (const [k, v] of Object.entries(extraXp)) statsXp[k] += v;
   const stats = {};
   const levels = {};
   let totalXp = 0;
@@ -174,4 +178,23 @@ export function computeHero(entries, serments = DEFAULT_SERMENTS) {
     className: heroClass(levels),
     totalXp,
   };
+}
+
+// ---------- À partir de l'état complet (ce que les vues utilisent) ----------
+
+/** XP venant d'ailleurs que le journal : l'Arbre des Savoirs (SPEC §8.2). */
+function extraXpOf(state) {
+  return { intelligence: arbreXp(state.arbre?.progress) };
+}
+
+/** XP par stat, journal + Arbre. */
+export function statsXpOf(state) {
+  const xp = computeStatsXp(state.entries, state.serments);
+  for (const [k, v] of Object.entries(extraXpOf(state))) xp[k] += v;
+  return xp;
+}
+
+/** Héros complet (journal + Arbre). */
+export function heroOf(state) {
+  return computeHero(state.entries, state.serments, extraXpOf(state));
 }

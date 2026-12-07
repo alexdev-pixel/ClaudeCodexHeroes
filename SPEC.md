@@ -25,8 +25,8 @@ Une web app (PWA) installée sur le téléphone qui transforme la vie quotidienn
 | Module | Nom en jeu | Statut |
 |---|---|---|
 | Fiche perso + journal quotidien | **La Fiche** + **La Chronique** | Phase 0 (squelette fonctionnel) → Phase 1 (finition) |
-| Budget | **Le Trésor** | Phase 2 |
-| Compétences intellectuelles | **L'Arbre des Savoirs** | Phase 3 |
+| Budget | **Le Trésor** | Phase 2 ✅ |
+| Compétences intellectuelles | **L'Arbre des Savoirs** | Phase 3 ✅ |
 
 **Hors V1 (plus tard, voir §9) :** quêtes & boss, titres, synchro multi-appareils, notifications.
 
@@ -169,7 +169,7 @@ Un seul objet JSON versionné dans `localStorage` (clé `codex-du-heros`) :
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "profile": { "name": "Alexandre" },
   "serments": [
     { "id": "lever-tot", "label": "Lever tôt", "icon": "🌅", "since": "2000-01-01" }
@@ -177,14 +177,17 @@ Un seul objet JSON versionné dans `localStorage` (clé `codex-du-heros`) :
   "entries": [
     { "id": "e_…", "date": "2026-12-07", "ts": 1765100000000, "actionId": "course", "qty": 8, "note": "Bois de Vincennes" }
   ],
-  "tresor": { "transactions": [], "categories": [], "warChest": null },
+  "tresor": { "transactions": [], "categories": [ … 8 catégories par défaut … ], "warChest": { … }, "closedMonths": [] },
   "arbre": { "progress": {} }
 }
 ```
 
+Une entrée peut aussi porter `ref` (bonus du Trésor, §7.3) et `skillId` (lien vers un nœud de l'Arbre, §8.2).
+
 - Les dates sont des chaînes `YYYY-MM-DD` en **heure locale**.
 - Toute évolution du schéma passe par une **migration** (`version` incrémentée, fonction `migrate`).
   - v1 → v2 : ajout de `serments` (les 3 serments par défaut, `since = "2000-01-01"`).
+  - v2 → v3 : `tresor` complété (catégories par défaut, `warChest` avec un `id`, `closedMonths: []`) ; les données Trésor existantes sont conservées.
 
 ### 6.1 Export / import (Phase 1)
 
@@ -192,7 +195,7 @@ Le stockage du navigateur peut être vidé : l'utilisateur doit pouvoir sauvegar
 
 - **Export** : télécharge tout l'état dans `codex-du-heros-YYYY-MM-DD.json`.
 - **Import** : remplace **toutes** les données (pas de fusion), après une confirmation inline.
-- Un fichier est **refusé** (données actuelles intactes, message d'erreur clair) si : JSON illisible ; pas un objet ; `entries` absent ou pas un tableau ; une entrée sans `id`/`actionId` texte ou sans `date` au format `YYYY-MM-DD` ; `serments` présent mais pas une liste non vide de serments valides (`id`, `label` texte, `since` date) ; `version` supérieure à celle de l'app.
+- Un fichier est **refusé** (données actuelles intactes, message d'erreur clair) si : JSON illisible ; pas un objet ; `entries` absent ou pas un tableau ; une entrée sans `id`/`actionId` texte ou sans `date` au format `YYYY-MM-DD` ; `serments` présent mais pas une liste non vide de serments valides (`id`, `label` texte, `since` date) ; `tresor.transactions` présent mais pas un tableau ; `version` supérieure à celle de l'app.
 - Un fichier valide d'une version antérieure passe par `migrate`.
 
 ---
@@ -206,35 +209,59 @@ Vocabulaire : revenus = **butin**, dépenses = **tributs**, épargne = **coffre*
 ```json
 {
   "transactions": [
-    { "id": "t_…", "date": "2026-12-07", "type": "tribut", "amount": 1250, "categoryId": "courses", "note": "" }
+    { "id": "t_…", "date": "2026-12-07", "type": "tribut", "amount": 1250, "categoryId": "courses", "note": "Marché" },
+    { "id": "t_…", "date": "2026-12-01", "type": "butin", "amount": 150000, "note": "Salaire" }
   ],
   "categories": [
     { "id": "courses", "label": "Courses", "icon": "🍖", "monthlyLimit": 30000 }
   ],
-  "warChest": { "label": "Trésor de guerre", "target": 0, "saved": 0 }
+  "warChest": { "id": "w_…", "label": "Trésor de guerre", "target": 0, "saved": 0 },
+  "closedMonths": ["2026-11"]
 }
 ```
 
 - **Tous les montants en centimes (entiers).** Jamais de flottants pour l'argent.
-- Catégories par défaut (limites à renseigner par l'utilisateur) : Logement, Courses, Transport, Sorties, Sport, Abonnements, Remboursements, Divers.
+- Un **tribut** a une catégorie ; un **butin** n'en a pas. `note` facultative (mêmes règles que §4.3).
+- Catégories par défaut, `monthlyLimit: null` (= pas de limite) jusqu'à ce que l'utilisateur en fixe une :
+  Logement 🏰, Courses 🍖, Transport 🐎, Sorties 🍺, Sport ⚔️, Abonnements 📜, Remboursements 🤝, Divers 🎲.
+- **Saisie d'un montant** : `12`, `12,5`, `12,50`, `12.50` → 1250 centimes. Refusé si vide, nul, négatif, plus de 2 décimales ou > 1 000 000 €.
+- **Affichage** : `1 234,56 €` (espace des milliers, virgule décimale).
 
 ### 7.2 Écran
 
-- Saisie express d'un tribut : montant → catégorie (gros boutons) → validé. < 10 secondes.
-- Pour le mois en cours : butin, tributs, solde, et par catégorie une barre « dépensé / limite ».
-- **Trésor de guerre** : objectif d'épargne avec barre de progression (montant épargné saisi à la main).
+- Barre d'action fixée sous le pouce (comme la barre de jour de la Chronique) : **➖ Tribut** (principal) et **➕ Butin**.
+- Saisie express d'un tribut : montant → toucher la catégorie (gros boutons) = enregistré. < 10 secondes. Toujours daté d'aujourd'hui.
+- Pour le mois affiché (par défaut le mois en cours, navigation ‹ › vers les mois passés) : butin, tributs, solde ; par catégorie une barre « dépensé / limite » ; liste des transactions (toucher = note ou effacer).
+- Toucher une catégorie = régler sa limite mensuelle (vide = pas de limite).
+- **Trésor de guerre** : nom, objectif, montant épargné (saisi à la main), barre de progression.
 
 ### 7.3 Règles de jeu
 
-- Catégorie au-delà de sa limite → état **« Blessé »** (barre rouge, icône), aucun retrait d'XP.
-- À la clôture d'un mois où **toutes** les catégories sont sous leur limite → entrée bonus `+50 XP Volonté` (« Mois tenu »).
-- Chaque palier de 10 % du trésor de guerre atteint → `+30 XP Volonté` (une seule fois par palier).
+Les bonus du Trésor sont des **entrées du journal créées au moment où ils sont gagnés** (actions `mois-tenu` et `coffre-palier`, catalogue §7.4). L'XP reste dérivée des entrées (principe 4) et un bonus gagné n'est jamais repris (principe 3), même si l'on change ensuite une limite ou que l'on retire de l'argent du coffre. Ces entrées sont en lecture seule (ni note, ni suppression).
+
+- **Blessé** : une catégorie *avec limite* dont les tributs du mois dépassent la limite → barre rouge + 🩸. Aucun retrait d'XP. La Fiche affiche 🩸 Blessé si au moins une catégorie l'est ce mois-ci.
+- **Mois tenu** (+50 XP Volonté) :
+  - À l'ouverture de l'app, chaque mois **antérieur au mois en cours**, non encore clôturé et contenant au moins un tribut, est **clôturé une seule fois** (ajouté à `closedMonths`).
+  - Il est **tenu** si au moins une catégorie a une limite et qu'aucune catégorie avec limite n'est dépassée (limites en vigueur au moment de la clôture). Une catégorie sans limite ne fait jamais échouer le mois.
+  - Mois tenu → entrée `mois-tenu` datée du jour de la clôture, `note` = nom du mois (« Novembre 2026 »).
+  - Un mois clôturé n'est jamais réévalué, même si l'on y ajoute des tributs ensuite.
+- **Paliers du trésor de guerre** (+30 XP Volonté chacun) :
+  - Palier atteint = `floor(10 × saved / target)`, plafonné à 10 (rien si `target = 0`).
+  - Quand l'utilisateur met à jour le coffre, chaque palier **plus haut que le meilleur déjà récompensé pour cet objectif** crée une entrée `coffre-palier` (`qty` = n° du palier, `ref` = id de l'objectif). Redescendre puis remonter ne rapporte rien de plus.
+  - **Nouvel objectif** : nouvel `id`, épargne remise à 0, les paliers repartent de zéro.
+
+### 7.4 Actions bonus (non affichées dans la grille de la Chronique)
+
+| id | Libellé | Stat | base |
+|---|---|---|---|
+| `mois-tenu` | Mois tenu | volonte | 50 |
+| `coffre-palier` | Palier du trésor de guerre | volonte | 30 |
 
 ---
 
 ## 8. L'Arbre des Savoirs (Phase 3)
 
-Compétences intellectuelles organisées en **branches** de **nœuds** avec prérequis.
+Compétences intellectuelles organisées en **branches** de **nœuds** avec prérequis. Le catalogue des nœuds est une donnée de jeu (`js/core/skills.js`), pas une donnée utilisateur.
 
 ### 8.1 Données
 
@@ -243,7 +270,7 @@ Compétences intellectuelles organisées en **branches** de **nœuds** avec pré
   "id": "probas",
   "branch": "maths",
   "label": "Probabilités",
-  "prereqs": ["algebre"],
+  "prereqs": ["fonctions"],
   "objectives": [
     { "id": "o1", "label": "Calculer une probabilité conditionnelle" },
     { "id": "o2", "label": "Utiliser la formule des probabilités totales" }
@@ -251,21 +278,25 @@ Compétences intellectuelles organisées en **branches** de **nœuds** avec pré
 }
 ```
 
-Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"] }`.
+Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"], completedAt?: "2026-12-07" }`.
 
 ### 8.2 Règles
 
-- **Maîtrise** d'un nœud = % d'objectifs validés (0–100 %).
-- Un nœud est **verrouillé** tant que ses prérequis ne sont pas à 100 % (`MASTERY_THRESHOLD = 100`, constante modifiable). Principe : on maîtrise à fond avant d'avancer.
-- Valider un objectif → `+15 XP Intelligence`. Nœud complété à 100 % → bonus `+100 XP Intelligence`.
-- Une « Session d'étude » de la Chronique peut être liée à un nœud (champ `skillId`), pour l'historique.
+- **Maîtrise** d'un nœud = % d'objectifs (du catalogue actuel) validés, 0–100 %.
+- Un nœud est **verrouillé** tant qu'un de ses prérequis n'est pas à 100 % (`MASTERY_THRESHOLD = 100`). On ne peut pas valider d'objectif dans un nœud verrouillé. Principe : on maîtrise à fond avant d'avancer.
+- Valider un objectif → `+15 XP Intelligence`. Dévalider = annuler (l'XP correspondante disparaît, comme supprimer une entrée).
+- Quand un nœud atteint 100 % → `completedAt` = aujourd'hui → bonus `+100 XP Intelligence`. Le bonus reste acquis si le catalogue évolue (nouvel objectif ajouté) ; il n'est retiré que si l'utilisateur dévalide lui-même un objectif de ce nœud.
+- XP d'Intelligence de l'Arbre = `15 × (objectifs validés enregistrés) + 100 × (nœuds avec completedAt)`, dérivée de `arbre.progress` et ajoutée à celle du journal.
+- Une « Session d'étude » de la Chronique peut être liée à un nœud (champ `skillId` de l'entrée, choisi après coup en touchant l'entrée), pour l'historique : le nœud affiche le nombre de sessions liées. Pas d'XP en plus.
 
 ### 8.3 Branches de départ (à affiner avec l'utilisateur)
 
-- **Maths** : Arithmétique → Algèbre → Fonctions → Probabilités → Statistiques → Algèbre linéaire → Bases du ML
+- **Maths** : Arithmétique → Algèbre → Fonctions → Probabilités → Statistiques → Algèbre linéaire → Maths du ML
 - **Code** : C (tronc commun 42) → Algorithmique → Python → Data (pandas, SQL)
-- **IA** : Python + Statistiques → Machine Learning → Deep Learning → Agents
-- **Langues** : Arabe (lire l'alphabet → se présenter → …)
+- **IA** : Machine Learning (prérequis : Python + Statistiques) → Deep Learning (+ Maths du ML) → Agents
+- **Langues** : Arabe — Alphabet → Se présenter → Phrases du quotidien → Lire un texte court
+
+Chaque nœud a 3 à 5 objectifs concrets et vérifiables.
 
 ---
 
@@ -284,6 +315,6 @@ Progression stockée dans `arbre.progress[nodeId] = { validated: ["o1"] }`.
 | Phase | Contenu | Fini quand… |
 |---|---|---|
 | **0 — Squelette** ✅ | Structure, thème dark fantasy, store + migrations, moteur d'XP testé, Fiche + Chronique fonctionnelles, Trésor et Arbre en écrans d'attente, PWA hors ligne | L'app tourne en local, les tests passent |
-| **1 — Finition du cœur** | Historique par jour (naviguer entre les jours), notes sur les entrées, réglages (nom, serments perso), export/import JSON, déploiement (GitHub Pages ou Netlify), installation testée sur le téléphone | Utilisée 7 jours d'affilée dans le métro sans friction |
-| **2 — Trésor** | §7 complet | Un mois entier suivi |
-| **3 — Arbre des Savoirs** | §8 complet, avec les branches validées avec l'utilisateur | Une branche entière utilisable |
+| **1 — Finition du cœur** ✅ (code) | Historique par jour (naviguer entre les jours), notes sur les entrées, réglages (nom, serments perso), export/import JSON, déploiement (GitHub Pages ou Netlify), installation testée sur le téléphone | Utilisée 7 jours d'affilée dans le métro sans friction |
+| **2 — Trésor** ✅ (code) | §7 complet | Un mois entier suivi |
+| **3 — Arbre des Savoirs** ✅ (code) | §8 complet, avec les branches validées avec l'utilisateur | Une branche entière utilisable |

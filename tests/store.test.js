@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION,
 } from '../js/core/store.js';
 import { DEFAULT_SERMENTS } from '../js/core/catalog.js';
+import { heroOf, statsXpOf, isEntryEditable } from '../js/core/xp.js';
 
 function memoryStorage(initial = {}) {
   const data = { ...initial };
@@ -23,9 +24,12 @@ function memoryStorage(initial = {}) {
   };
 }
 
+// L'id du trésor de guerre est aléatoire : on le neutralise pour comparer deux états.
+const sansIds = (s) => ({ ...s, tresor: { ...s.tresor, warChest: { ...s.tresor.warChest, id: 'x' } } });
+
 test('migrate : état vide ou corrompu → état par défaut', () => {
-  assert.deepEqual(migrate(null), emptyState());
-  assert.deepEqual(migrate('nimporte quoi'), emptyState());
+  assert.deepEqual(sansIds(migrate(null)), sansIds(emptyState()));
+  assert.deepEqual(sansIds(migrate('nimporte quoi')), sansIds(emptyState()));
   assert.equal(migrate({ entries: [] }).version, SCHEMA_VERSION);
 });
 
@@ -75,7 +79,7 @@ test('migration v1 → v2 : serments par défaut ajoutés, entrées intactes', (
     entries: [{ id: 'e1', date: '2026-12-01', ts: 0, actionId: 'lever-tot' }],
   };
   const v2 = migrate(v1);
-  assert.equal(v2.version, 2);
+  assert.equal(v2.version, SCHEMA_VERSION);
   assert.deepEqual(v2.serments, DEFAULT_SERMENTS);
   assert.deepEqual(v2.entries, v1.entries);
   assert.equal(v2.profile.name, 'Alex');
@@ -163,4 +167,110 @@ test('import : un export v1 est accepté et migré', () => {
 
 test('nom du fichier d\'export daté', () => {
   assert.equal(exportFileName('2026-12-07'), 'codex-du-heros-2026-12-07.json');
+});
+
+// ---------- Phases 2 et 3 : Trésor + Arbre ----------
+
+test('migration v2 → v3 : Trésor initialisé, le reste intact', () => {
+  const v2 = {
+    version: 2,
+    profile: { name: 'Alex' },
+    serments: [{ id: 's_x', label: 'Méditer', icon: '🕯️', since: '2026-12-01' }],
+    entries: [{ id: 'e1', date: '2026-12-01', ts: 0, actionId: 's_x', note: 'zen' }],
+    tresor: { transactions: [], categories: [], warChest: null },
+    arbre: { progress: {} },
+  };
+  const v3 = migrate(v2);
+  assert.equal(v3.version, 3);
+  assert.deepEqual(v3.serments, v2.serments, 'serments perso conservés');
+  assert.deepEqual(v3.entries, v2.entries);
+  assert.equal(v3.tresor.categories.length, 8);
+  assert.equal(v3.tresor.categories.every((c) => c.monthlyLimit === null), true);
+  assert.match(v3.tresor.warChest.id, /^w_/);
+  assert.deepEqual(v3.tresor.closedMonths, []);
+});
+
+test('migration v2 → v3 : des données Trésor existantes sont gardées', () => {
+  const t = { id: 't1', date: '2026-12-01', type: 'butin', amount: 100 };
+  const v3 = migrate({ version: 2, entries: [], tresor: { transactions: [t], categories: [], warChest: { label: 'Vélo', target: 50000, saved: 1000 } } });
+  assert.deepEqual(v3.tresor.transactions, [t]);
+  assert.equal(v3.tresor.warChest.label, 'Vélo');
+  assert.equal(v3.tresor.warChest.saved, 1000);
+  assert.ok(v3.tresor.warChest.id);
+});
+
+test('transactions : ajout validé, note, suppression', () => {
+  const store = createStore(memoryStorage());
+  const t = store.addTransaction({ type: 'tribut', amount: 1250, categoryId: 'courses', note: ' Marché ', date: '2026-12-07' });
+  assert.deepEqual([t.amount, t.categoryId, t.note], [1250, 'courses', 'Marché']);
+  const b = store.addTransaction({ type: 'butin', amount: 150000, categoryId: 'courses' });
+  assert.equal('categoryId' in b, false, 'un butin n\'a pas de catégorie');
+  assert.throws(() => store.addTransaction({ type: 'tribut', amount: 12.5, categoryId: 'courses' }), /Montant/);
+  assert.throws(() => store.addTransaction({ type: 'tribut', amount: 100, categoryId: 'licorne' }), /catégorie/);
+  assert.throws(() => store.addTransaction({ type: 'vol', amount: 100 }), /Type/);
+  store.setTransactionNote(t.id, '');
+  assert.equal('note' in store.get().tresor.transactions[0], false);
+  store.removeTransaction(t.id);
+  assert.equal(store.get().tresor.transactions.length, 1);
+});
+
+test('limites de catégorie : centimes ou null', () => {
+  const store = createStore(memoryStorage());
+  store.setCategoryLimit('courses', 30000);
+  assert.equal(store.get().tresor.categories.find((c) => c.id === 'courses').monthlyLimit, 30000);
+  store.setCategoryLimit('courses', null);
+  assert.equal(store.get().tresor.categories.find((c) => c.id === 'courses').monthlyLimit, null);
+});
+
+test('clôture des mois via le store : entrée bonus + XP Volonté, une seule fois', () => {
+  const store = createStore(memoryStorage());
+  store.setCategoryLimit('courses', 30000);
+  store.addTransaction({ type: 'tribut', amount: 1000, categoryId: 'courses', date: '2026-11-15' });
+  const r = store.closeMonths('2026-12-01');
+  assert.deepEqual(r.closed, ['2026-11']);
+  assert.equal(r.bonuses.length, 1);
+  assert.equal(statsXpOf(store.get()).volonte, 50);
+  const bonus = store.get().entries.find((e) => e.actionId === 'mois-tenu');
+  assert.equal(isEntryEditable(bonus, '2026-12-01'), false, 'bonus en lecture seule');
+  // Baisser la limite après coup ne reprend rien (principe 3)
+  store.setCategoryLimit('courses', 1);
+  assert.equal(store.closeMonths('2026-12-02').closed.length, 0);
+  assert.equal(statsXpOf(store.get()).volonte, 50);
+});
+
+test('trésor de guerre via le store : paliers récompensés une seule fois', () => {
+  const store = createStore(memoryStorage());
+  assert.deepEqual(store.updateWarChest({ label: 'Vélo de route', target: 100000, saved: 32000 }, '2026-12-07'), [1, 2, 3]);
+  assert.equal(statsXpOf(store.get()).volonte, 90);
+  assert.deepEqual(store.updateWarChest({ saved: 5000 }), [], 'retrait : rien de repris, rien de gagné');
+  assert.equal(statsXpOf(store.get()).volonte, 90);
+  assert.deepEqual(store.updateWarChest({ saved: 41000 }), [4]);
+  store.newWarChest({ label: 'Triathlon', target: 50000 });
+  assert.equal(store.get().tresor.warChest.saved, 0);
+  assert.deepEqual(store.updateWarChest({ saved: 10000 }), [1, 2], 'nouvel objectif : paliers repartent de 1');
+  assert.throws(() => store.updateWarChest({ saved: -1 }), /Montant/);
+});
+
+test('Arbre via le store : l\'XP compte dans l\'Intelligence du héros', () => {
+  const store = createStore(memoryStorage());
+  store.addEntry('etude', { date: '2026-12-07' });
+  store.toggleObjective('arithmetique', 'o1', '2026-12-07');
+  assert.equal(statsXpOf(store.get()).intelligence, 20 + 15);
+  assert.equal(heroOf(store.get()).stats.intelligence.xp, 35);
+  assert.throws(() => store.toggleObjective('algebre', 'o1'), /verrouillé/);
+});
+
+test('lier une session d\'étude à un savoir', () => {
+  const store = createStore(memoryStorage());
+  const e = store.addEntry('etude');
+  store.setEntrySkill(e.id, 'probas');
+  assert.equal(store.get().entries[0].skillId, 'probas');
+  store.setEntrySkill(e.id, null);
+  assert.equal('skillId' in store.get().entries[0], false);
+  assert.throws(() => store.setEntrySkill(e.id, 'cuisine'), /inconnu/);
+});
+
+test('import : transactions illisibles refusées', () => {
+  const store = createStore(memoryStorage());
+  assert.throws(() => store.importJson('{"entries":[],"tresor":{"transactions":"oups"}}'), /Trésor/);
 });
